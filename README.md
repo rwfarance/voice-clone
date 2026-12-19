@@ -15,5 +15,5 @@ Nothing is uploaded: recordings, voices and generated audio stay on your device.
 ## Files
 
 - `index.html`: the whole app in one file. You can also download it and open it directly.
-- `sw.js`: a tiny service worker that adds the cross-origin isolation headers GitHub Pages
+- `vc-coi-sw.js`: a tiny service worker that adds the cross-origin isolation headers GitHub Pages
   can't send, so the processor mode can use several cores. The page works without it, just slower.

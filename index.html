@@ -11,19 +11,31 @@ window.__vcOk = false;
 addEventListener('load', function () { setTimeout(function () { if (!window.__vcOk) { var b = document.getElementById('tooOld'); if (b) b.hidden = false; var x = document.querySelectorAll('header, main'); for (var i = 0; i < x.length; i++) { x[i].inert = true; x[i].style.opacity = '.5'; } } }, 400); });
 </script>
 <script>
-/* On the hosted copy, a tiny service worker (sw.js) adds the headers that let the model use
-   several processor cores; the first visit reloads once to pick them up. Does nothing when
-   the page is opened as a file, inside a frame, or where sw.js isn't present. */
+/* On the hosted copy, a tiny service worker (vc-coi-sw.js) adds the headers that let the model use
+   several processor cores; the first visit reloads once to pick them up. Does nothing when the page
+   is opened as a file, inside a frame, or where vc-coi-sw.js isn't present. */
 (function () {
   try {
-    var ss = window.sessionStorage, K = 'vc-coi-reload', touched = false;
-    if (window.crossOriginIsolated) { ss.removeItem(K); return; }
+    if (!('crossOriginIsolated' in window)) return;   // browser too old to use several cores this way
+    var ls = window.localStorage, K = 'vc-coi-reload', touched = false;
+    if (window.crossOriginIsolated) { ls.removeItem(K); return; }
     if (window.top !== window || !window.isSecureContext || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+    var me = new URL('vc-coi-sw.js', location.href).href;
     var mark = function () { touched = true; };
     addEventListener('pointerdown', mark, true); addEventListener('keydown', mark, true);
-    navigator.serviceWorker.register('sw.js').then(function () {
-      var go = function () { if (touched || ss.getItem(K)) return; ss.setItem(K, '1'); location.reload(); };
-      if (navigator.serviceWorker.controller) go();
+    navigator.serviceWorker.register('vc-coi-sw.js').then(function (reg) {
+      var go = function () {
+        try {
+          var w = navigator.serviceWorker.controller || reg.active;
+          if (touched || !w || w.scriptURL !== me) return;
+          // Reloaded recently and still not isolated: this browser ignores the headers, so leave it for 30 days.
+          // (A hard reload skips the worker; the normal reload below goes through it again.)
+          if (Date.now() - (+ls.getItem(K) || 0) < 30 * 864e5) return;
+          ls.setItem(K, String(Date.now()));
+          location.reload();
+        } catch (e) {}
+      };
+      if (navigator.serviceWorker.controller || reg.active) go();
       else navigator.serviceWorker.addEventListener('controllerchange', go);
     }).catch(function () {});
   } catch (e) {}
@@ -488,9 +500,35 @@ function modelFiles(lm) {
 // Download every model file completely into the browser cache before building the model.
 // Building a session blocks this thread for a long time; if downloads were still running then,
 // they would stall and could be dropped by the server.
-async function prefetch(lm) {
-  var cache;
-  try { if (!self.caches) return 'nocache'; cache = await caches.open('transformers-cache'); } catch (e) { return 'nocache'; }
+// When the browser can't save files (private window, data: link, too little disk space), the files are
+// held in memory instead, so the whole download still finishes before the model is built.
+var held = null;
+function memCache(backing) {
+  var m = new Map();
+  var key = function (r) { return typeof r === 'string' ? r : r.url; };
+  return {
+    match: async function (r) {
+      var e = m.get(key(r));
+      if (!e) { if (!backing) return undefined; try { return (await backing.match(r)) || undefined; } catch (x) { return undefined; } }
+      if (e.size > 4e6) m.delete(key(r));   // big files are handed over once, so their memory is freed as the model takes them
+      var parts = e.parts.slice();
+      return new Response(new ReadableStream({
+        pull: function (c) { if (parts.length) c.enqueue(parts.shift()); else c.close(); },
+      }), { headers: { 'content-type': e.type, 'content-length': String(e.size) } });
+    },
+    put: async function (r, res) {
+      var parts = [], n = 0;
+      if (res.body) { var rd = res.body.getReader(); for (;;) { var x = await rd.read(); if (x.done) break; parts.push(x.value); n += x.value.byteLength; } }
+      m.set(key(r), { parts: parts, size: n, type: res.headers.get('content-type') || 'application/octet-stream' });
+    },
+    clear: function () { m.clear(); },
+  };
+}
+
+async function prefetch(lm, inMemory) {
+  var cache = null, mem = false;
+  try { if (self.caches) cache = await caches.open('transformers-cache'); } catch (e) { cache = null; }
+  if (!cache || inMemory) { cache = memCache(cache); mem = true; }
   stage('check');
   var files = modelFiles(lm), sizes = files.map(function (f) { return f[1]; }), got = files.map(function () { return 0; });
   var todo = [];
@@ -504,9 +542,9 @@ async function prefetch(lm) {
     // Not enough storage for the files: skip saving and let them stream straight into the model.
     var est = self.navigator && navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
     var need = todo.reduce(function (a, k) { return a + sizes[k]; }, 0);
-    if (est && est.quota && est.quota - (est.usage || 0) < need * 1.1) return 'nocache';
+    if (!mem && est && est.quota && est.quota - (est.usage || 0) < need * 1.1) { cache = memCache(cache); mem = true; }
   } catch (e) {}
-  stage('download');
+  stage(mem ? 'stream' : 'download');
   var sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
   var last = 0;
   var report = function (force) {
@@ -566,9 +604,10 @@ async function prefetch(lm) {
   try {
     await Promise.all([lane(), lane(), lane()]);
   } catch (e) {
-    if (e && e.name === 'QuotaExceededError') return 'nocache';   // not enough storage: stream without saving
+    if (!mem && e && e.name === 'QuotaExceededError') return prefetch(lm, true);   // not enough storage: hold the rest in memory
     throw e;
   }
+  if (mem) { held = cache; return 'memory'; }
   return 'downloaded';
 }
 
@@ -578,6 +617,9 @@ var jobs = {
   load: async function (d, progress) {
     stage('runtime');
     var t = await lib();
+    // One-core mode: the fallback when several cores fail in this browser (must be set before the runtime starts).
+    var ow = t.env.backends && t.env.backends.onnx && t.env.backends.onnx.wasm;
+    if (d.oneThread && ow) ow.numThreads = 1;
     var gpu = await gpuInfo();
     var dev = d.want === 'auto' ? (gpu.ok ? 'webgpu' : 'wasm') : d.want;
     lastDev = dev;
@@ -587,14 +629,16 @@ var jobs = {
     if (model) { try { await model.dispose(); } catch (e) {} model = null; device = null; voices.clear(); }
     var lm = dev === 'webgpu' && gpu.f16 ? 'q4f16' : 'q4';
     var how = await prefetch(lm);
+    t.env.useCustomCache = how === 'memory'; t.env.customCache = how === 'memory' ? held : null;
     if (!processor) processor = await t.AutoProcessor.from_pretrained(MODEL_ID);
-    self.postMessage({ type: 'stage', data: { stage: how === 'nocache' ? 'stream' : 'init', device: dev } });
+    self.postMessage({ type: 'stage', data: { stage: 'init', device: dev } });
     var opts = {
       device: dev,
       dtype: { embed_tokens: 'fp32', speech_encoder: 'fp32', language_model: lm, conditional_decoder: 'fp32' },
     };
-    if (how === 'nocache') opts.progress_callback = progress;   // files still to download: report as they stream
-    var m = await t.ChatterboxModel.from_pretrained(MODEL_ID, opts);
+    var m;
+    try { m = await t.ChatterboxModel.from_pretrained(MODEL_ID, opts); }
+    finally { if (held) { held.clear(); held = null; } t.env.useCustomCache = false; t.env.customCache = null; }
     var fwd = m.forward.bind(m);
     m.forward = async function (x) { await yieldTask(); if (stepHook) stepHook(); return fwd(x); };
     // Skip the (slow, uninterruptible) audio decoder for a part that was stopped, and report when it starts.
@@ -691,6 +735,7 @@ const short = s => { s = String(s || 'unknown error').replace(/\s+/g, ' ').trim(
 /* ---------- environment ---------- */
 const UA = navigator.userAgent;
 let framed = false; try { framed = window.self !== window.top; } catch { framed = true; }
+const viaData = location.protocol === 'data:';
 const phone = !!navigator.userAgentData?.mobile || /Android|iPhone|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
 const lowMem = !!navigator.deviceMemory && navigator.deviceMemory <= 4;
 const risky = phone || lowMem;
@@ -787,7 +832,7 @@ function track(p) {
 deviceSel.value = pref('device', 'auto');
 function defaultNote() {
   if (risky) return 'Needs about 4 GB of free memory and a 1.5 GB download. Most phones and tablets run out of memory and reload the page; a computer with Chrome or Edge works best.';
-  if (!canCache) return 'About 1.5 GB from Hugging Face. This window can’t save it (private or embedded window, or plain http://), so it downloads again each time.';
+  if (!canCache) return viaData ? 'About 1.5 GB from Hugging Face. A data: link can’t save anything, so it downloads again every time.' : 'About 1.5 GB from Hugging Face. This window can’t save it (private or embedded window, or plain http://), so it downloads again each time.';
   return model.cached ? 'Already downloaded. Starting it takes 1–3 minutes on a processor, less on a graphics card.' : 'One-time download of about 1.5 GB from Hugging Face, then saved in your browser for next time.';
 }
 function renderModel(text, note) {
@@ -828,7 +873,7 @@ async function doLoad(confirmed) {
   let live = true, phase = 'runtime', phaseT = t0, lastMove = t0, best = 0, bestBytes = 0, loadDev = null, hinted = false, doneN = 0;
   const setBar = pct => { best = Math.max(best, pct); fill.style.width = Math.min(100, best).toFixed(1) + '%'; };
   const pre = () => model.gpuFailed && loadDev !== 'webgpu' ? 'Your graphics card couldn’t run the model, so it’s using the processor instead. ' : '';
-  const dlNote = () => pre() + (phase === 'stream' ? 'About 1.5 GB. This browser can’t save it here, so it downloads again each time.' : 'One-time download, saved in this browser for next time. Keep this tab open.');
+  const dlNote = () => pre() + (phase === 'stream' ? 'About 1.5 GB. This browser can’t save it here (private window, data: link or too little free disk space), so it downloads again each time. Keep this tab open.' : 'One-time download, saved in this browser for next time. Keep this tab open.');
   const moved = () => { lastMove = performance.now(); if (hinted) { hinted = false; $('modelNote').textContent = dlNote(); } };
   const tick = setInterval(() => {
     if (!live) return;
@@ -866,9 +911,11 @@ async function doLoad(confirmed) {
   };
   const auto = deviceSel.value === 'auto';
   let want = auto && model.gpuFailed ? 'wasm' : deviceSel.value;
+  let oneThread = Date.now() - (+pref('oneThread', 0) || 0) < 30 * 864e5;
   try {
     let r;
-    try { r = await call('load', { want }); }
+    try { r = await (async () => {
+    try { return await call('load', { want, oneThread }); }
     catch (e) {
       const dev0 = e.device || loadDev || want;
       if (dev0 === 'webgpu') model.gpuTried = true;
@@ -881,7 +928,19 @@ async function doLoad(confirmed) {
       want = 'wasm';
       best = 0; bestBytes = 0; loadDev = 'wasm'; fill.style.width = '0%'; bar.classList.remove('busy');
       renderModel('Graphics card failed, switching to CPU…', 'Your graphics card couldn’t run the model, so it will run on the processor instead (slower).');
-      r = await call('load', { want });
+      return await call('load', { want, oneThread });
+    }
+    })(); }
+    catch (e) {
+      // Several processor cores need browser features a few browsers get wrong: try once more on one core.
+      if (model.cancelled || e.blocked || oneThread || !self.crossOriginIsolated || (e.device || loadDev || want) !== 'wasm') throw e;
+      console.warn('Loading with several cores failed, retrying on one core:', e.message);
+      resetWorker();
+      oneThread = true; want = 'wasm';
+      best = 0; bestBytes = 0; loadDev = 'wasm'; fill.style.width = '0%'; bar.classList.remove('busy');
+      renderModel('Retrying on one processor core…', 'Loading with several processor cores failed in this browser, so it’s trying the slower one-core mode.');
+      r = await call('load', { want, oneThread });
+      setPref('oneThread', Date.now());
     }
     live = false;
     model.ready = true; model.device = r.device;
@@ -890,7 +949,7 @@ async function doLoad(confirmed) {
     const secs = Math.round((performance.now() - t0) / 1000);
     const note = r.device === 'webgpu'
       ? `Running on your graphics card (WebGPU). Loaded in ${secs} s.`
-      : (model.gpuFailed ? 'Your graphics card couldn’t run the model, so it’s on the processor instead. ' : '') + `Running on your processor${self.crossOriginIsolated ? '' : ' (one core)'}, which is slow: expect a few minutes per sentence.${model.gpuFailed || model.gpuTried ? '' : ' Chrome or Edge with WebGPU is much faster.'} Loaded in ${secs} s.`;
+      : (model.gpuFailed ? 'Your graphics card couldn’t run the model, so it’s on the processor instead. ' : '') + `Running on your processor${self.crossOriginIsolated && !oneThread ? '' : ' (one core)'}, which is slow: expect a few minutes per sentence.${model.gpuFailed || model.gpuTried ? '' : ' Chrome or Edge with WebGPU is much faster.'} Loaded in ${secs} s.`;
     model.loading = false;
     renderModel(r.device === 'webgpu' ? 'Ready on your GPU' : 'Ready on your CPU', note);
     announce('Model ready');
@@ -946,7 +1005,7 @@ async function diagnose(e, dev) {
     const who = !cdn && !hf ? 'cdn.jsdelivr.net, unpkg.com or huggingface.co' : !cdn ? 'cdn.jsdelivr.net or unpkg.com, where the AI runtime comes from' : 'huggingface.co, where the model comes from';
     return `Your browser couldn’t reach ${who}. Check that you’re online. A firewall, school or work network, VPN, ad blocker or privacy extension may be blocking it: try another network, or turn the blocker off for this page, then press Load model again.`;
   }
-  if (!isSecureContext) return 'This page was opened over plain http://, where browsers turn off the features it needs. Open it as a local file, from http://localhost, or from an https:// address.';
+  if (!isSecureContext) return viaData ? 'Loading failed. This page was opened from a data: link, where browsers turn off saving, the graphics card and the microphone. Open https://rwfarance.github.io/voice-clone/ or the saved file instead.' : 'This page was opened over plain http://, where browsers turn off the features it needs. Open it as a local file, from http://localhost, or from an https:// address.';
   if (netLike)
     return 'The download was interrupted. Press Load model to try again; files that finished downloading are kept.' + (framed ? ' ' + PREVIEW_MSG : '');
   if (dev === 'webgpu') return 'Loading on your graphics card failed. Choose “CPU (slower)” in the menu and press Load model again.';
@@ -1224,7 +1283,7 @@ document.addEventListener('drop', e => { if (!isFileDrag(e)) return; e.preventDe
 async function startRec() {
   if (rec.starting || rec.active) return;
   hideErr('voiceErr');
-  if (!navigator.mediaDevices?.getUserMedia) return showErr(new Error(isSecureContext ? 'This browser can’t record here. Upload a recording instead.' : 'Recording needs the page to be opened as a local file, from http://localhost or from https://. Upload a recording instead.'), 'voiceErr');
+  if (!navigator.mediaDevices?.getUserMedia) return showErr(new Error(isSecureContext ? 'This browser can’t record here. Upload a recording instead.' : viaData ? 'Recording doesn’t work from a data: link. Upload a recording instead, or open https://rwfarance.github.io/voice-clone/' : 'Recording needs the page to be opened as a local file, from http://localhost or from https://. Upload a recording instead.'), 'voiceErr');
   rec.starting = true; $('recBtn').disabled = true;
   try {
     let stream;
@@ -1698,7 +1757,8 @@ function addTake(t) {
   if (!ok) { renderModel('This browser can’t run the model', 'Try a recent version of Chrome, Edge, Firefox or Safari.'); $('loadBtn').disabled = true; return; }
   const notes = [];
   if (framed) notes.push('This page seems to be open inside a preview or embedded frame. Those usually block the 1.5 GB model download. If loading fails, save the file and open it directly in Chrome or Edge.');
-  if (!isSecureContext) notes.push('Opened over plain http://, so the browser turns off the microphone, GPU and saving. Open it as a local file, from http://localhost or from https:// instead.');
+  if (viaData) notes.push('Opened from a data: link, so the browser turns off the microphone, the graphics card and saving: upload a recording instead of recording, and the 1.5 GB model downloads again each visit. https://rwfarance.github.io/voice-clone/ or the saved file works much better.');
+  else if (!isSecureContext) notes.push('Opened over plain http://, so the browser turns off the microphone, GPU and saving. Open it as a local file, from http://localhost or from https:// instead.');
   if (notes.length) { $('notice').textContent = notes.join(' '); $('notice').hidden = false; }
   renderModel('Model not loaded', defaultNote());
   try { const a = await navigator.gpu?.requestAdapter(); gpuOk = !!a; gpuF16 = !!a?.features?.has('shader-f16'); } catch {}

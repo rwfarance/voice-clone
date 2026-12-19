@@ -1,6 +1,14 @@
 /* Voice cloner: adds the two headers that let the model use several processor cores
    (cross-origin isolation). GitHub Pages can't send them itself. It only touches this
-   site's own pages; model downloads and everything else pass straight through. */
+   site's own pages; model downloads and everything else pass straight through.
+
+   To retire it, don't just delete this file (browsers that have it would keep it).
+   Replace its contents with this and leave it up:
+     self.addEventListener('install', () => self.skipWaiting());
+     self.addEventListener('activate', e => e.waitUntil(self.registration.unregister()
+       .then(() => self.clients.matchAll({ type: 'window' }))
+       .then(cs => cs.forEach(c => c.navigate(c.url)))));
+*/
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
