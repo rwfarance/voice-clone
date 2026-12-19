@@ -1005,7 +1005,7 @@ async function diagnose(e, dev) {
     const who = !cdn && !hf ? 'cdn.jsdelivr.net, unpkg.com or huggingface.co' : !cdn ? 'cdn.jsdelivr.net or unpkg.com, where the AI runtime comes from' : 'huggingface.co, where the model comes from';
     return `Your browser couldn’t reach ${who}. Check that you’re online. A firewall, school or work network, VPN, ad blocker or privacy extension may be blocking it: try another network, or turn the blocker off for this page, then press Load model again.`;
   }
-  if (!isSecureContext) return viaData ? 'Loading failed. This page was opened from a data: link, where browsers turn off saving, the graphics card and the microphone. Open https://rwfarance.github.io/voice-clone/ or the saved file instead.' : 'This page was opened over plain http://, where browsers turn off the features it needs. Open it as a local file, from http://localhost, or from an https:// address.';
+  if (!isSecureContext) return viaData ? 'Loading failed. This page was opened from a data: link, where browsers turn off saving, the graphics card and the microphone. Open https://voice-clone-ev2.pages.dev/ or the saved file instead.' : 'This page was opened over plain http://, where browsers turn off the features it needs. Open it as a local file, from http://localhost, or from an https:// address.';
   if (netLike)
     return 'The download was interrupted. Press Load model to try again; files that finished downloading are kept.' + (framed ? ' ' + PREVIEW_MSG : '');
   if (dev === 'webgpu') return 'Loading on your graphics card failed. Choose “CPU (slower)” in the menu and press Load model again.';
@@ -1283,7 +1283,7 @@ document.addEventListener('drop', e => { if (!isFileDrag(e)) return; e.preventDe
 async function startRec() {
   if (rec.starting || rec.active) return;
   hideErr('voiceErr');
-  if (!navigator.mediaDevices?.getUserMedia) return showErr(new Error(isSecureContext ? 'This browser can’t record here. Upload a recording instead.' : viaData ? 'Recording doesn’t work from a data: link. Upload a recording instead, or open https://rwfarance.github.io/voice-clone/' : 'Recording needs the page to be opened as a local file, from http://localhost or from https://. Upload a recording instead.'), 'voiceErr');
+  if (!navigator.mediaDevices?.getUserMedia) return showErr(new Error(isSecureContext ? 'This browser can’t record here. Upload a recording instead.' : viaData ? 'Recording doesn’t work from a data: link. Upload a recording instead, or open https://voice-clone-ev2.pages.dev/' : 'Recording needs the page to be opened as a local file, from http://localhost or from https://. Upload a recording instead.'), 'voiceErr');
   rec.starting = true; $('recBtn').disabled = true;
   try {
     let stream;
@@ -1757,7 +1757,7 @@ function addTake(t) {
   if (!ok) { renderModel('This browser can’t run the model', 'Try a recent version of Chrome, Edge, Firefox or Safari.'); $('loadBtn').disabled = true; return; }
   const notes = [];
   if (framed) notes.push('This page seems to be open inside a preview or embedded frame. Those usually block the 1.5 GB model download. If loading fails, save the file and open it directly in Chrome or Edge.');
-  if (viaData) notes.push('Opened from a data: link, so the browser turns off the microphone, the graphics card and saving: upload a recording instead of recording, and the 1.5 GB model downloads again each visit. https://rwfarance.github.io/voice-clone/ or the saved file works much better.');
+  if (viaData) notes.push('Opened from a data: link, so the browser turns off the microphone, the graphics card and saving: upload a recording instead of recording, and the 1.5 GB model downloads again each visit. https://voice-clone-ev2.pages.dev/ or the saved file works much better.');
   else if (!isSecureContext) notes.push('Opened over plain http://, so the browser turns off the microphone, GPU and saving. Open it as a local file, from http://localhost or from https:// instead.');
   if (notes.length) { $('notice').textContent = notes.join(' '); $('notice').hidden = false; }
   renderModel('Model not loaded', defaultNote());
