@@ -48,10 +48,11 @@ addEventListener('load', function () { setTimeout(function () { if (!window.__vc
   --err-bg:#fdecea;--err-ink:#8f1d14;--err-line:#f5c2bd;
   --deck:#131418;--deck2:#1c1d23;--deck-ink:#f1f1f3;--deck-muted:#a0a3ad;--deck-line:#2d2f37;--deck-edge:#6b6e78;
   --rec:#e5372b;--rec-strong:#d32f24;--rec-soft:rgba(229,55,43,.2);
+  --good:#17803d;--warn:#9a5b00;
   --radius:14px;
   --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 }
-@media(prefers-color-scheme:dark){:root{--bg:#0f1013;--ink:#ececef;--muted:#a3a6b0;--line:#2a2c33;--field:#6b6e78;--err-bg:#2a1414;--err-ink:#ffb4ab;--err-line:#5c2620}}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1013;--ink:#ececef;--muted:#a3a6b0;--line:#2a2c33;--field:#6b6e78;--err-bg:#2a1414;--err-ink:#ffb4ab;--err-line:#5c2620;--good:#4ccf7c;--warn:#f0b049}}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{scroll-padding-top:24px}
@@ -200,6 +201,39 @@ details.adv .controls{margin-top:10px}
 footer.band{padding-block:26px;font-size:14px;color:var(--deck-muted)}
 footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 
+.patterns{padding-block:40px 0;display:grid;gap:16px}
+.pat-sum{margin:0;font-size:18px;line-height:1.5;max-width:72ch}
+.pat-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(16px,3vw,32px);align-items:start}
+@media(max-width:900px){.pat-grid{grid-template-columns:minmax(0,1fr)}}
+.pat-chart{margin:0;display:grid;gap:6px}
+.pat-chart canvas{width:100%;height:clamp(210px,22vw,280px);display:block;border:1px solid var(--line);border-radius:12px}
+.pat-chart figcaption{font-size:13px;color:var(--muted)}
+.pat-chart figcaption i{display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--rec);vertical-align:middle;margin-right:4px}
+.pat-chart figcaption u{display:inline-block;width:12px;height:12px;background:var(--line);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--muted) 45%,transparent) 0 1px,color-mix(in srgb,var(--muted) 14%,transparent) 1px 5px);vertical-align:-2px;margin:0 4px 0 10px;text-decoration:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,165px),1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:2px;align-content:start}
+.tile span{font-size:13px;color:var(--muted)}
+.tile b{font-size:18px;font-weight:650;line-height:1.25}
+.tile i{font-style:normal;font-size:14px;color:var(--muted);line-height:1.35}
+.pat-sug{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:15px}
+.pat-note{flex-basis:100%;margin:0;font-size:14px;color:var(--muted)}
+.tp{border-top:1px solid var(--line);padding-top:8px}
+.tp summary{cursor:pointer;font-size:14px;font-weight:600;padding:4px 0}
+.tp table{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px;font-variant-numeric:tabular-nums}
+.tp th,.tp td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);font-weight:400}
+.tp thead th{color:var(--muted);font-size:13px}
+.tp tbody th{font-weight:600}
+.tp td.ok{color:var(--good)}.tp td.off{color:var(--warn);font-weight:600}
+.tp-scroll{overflow-x:auto}
+@media(max-width:480px){.tp table{font-size:13px}.tp th,.tp td{padding:4px 3px}.take{padding:12px}}
+.tp-none{margin:0;font-size:14px;font-weight:600;color:var(--muted);border-top:1px solid var(--line);padding-top:8px}
+.tp-note{margin:8px 0 0;font-size:14px;color:var(--muted)}
+.pat-more>summary{cursor:pointer;font-weight:600;font-size:15px;color:var(--muted);width:max-content}
+.pat-more[open]>summary{margin-bottom:12px}
+@media(min-width:700px){.pat-more>summary{display:none}}
+.tp-acts{display:grid;gap:10px;margin-top:10px}
+.tp-act{display:grid;gap:6px;justify-items:start}
+.tp-act p{margin:0;font-size:14px;color:var(--muted)}
 @media(pointer:coarse){.btn.sm,.chip button{min-height:44px}.chip button.x{min-width:44px}.top .links a{display:inline-block;padding:10px 2px}.linkish{min-height:44px}}
 @media(forced-colors:active){.bar{border:1px solid CanvasText}.bar>i{forced-color-adjust:none;background:Highlight}.dot{forced-color-adjust:none;border:1px solid CanvasText}.stage{forced-color-adjust:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -308,6 +342,25 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   </div>
 </header>
 
+<section class="wrap patterns" id="patterns" aria-labelledby="patTitle" hidden>
+  <div class="panel-head">
+    <h2 id="patTitle">Speech patterns</h2>
+    <small id="patScope"></small>
+  </div>
+  <p class="pat-sum" id="patSum"></p>
+  <details class="pat-more" id="patMore" open>
+    <summary>Chart and measurements</summary>
+    <div class="pat-grid">
+      <figure class="pat-chart">
+        <canvas id="patCanvas" aria-hidden="true"></canvas>
+        <figcaption><i></i>Pitch <u></u>Pauses · ticks mark syllables, the shading along the bottom shows loudness, and the dashed line is the typical pitch</figcaption>
+      </figure>
+      <div class="tiles" id="patTiles"></div>
+    </div>
+  </details>
+  <div class="pat-sug" id="patSug"></div>
+</section>
+
 <main class="wrap work">
   <section class="panel" id="script" aria-labelledby="scriptTitle">
     <div class="panel-head">
@@ -383,6 +436,11 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
       <li>Numbers, prices, times and dates are spelled out automatically, since the model reads words more reliably than digits.</li>
     </ul>
   </section>
+  <section id="patHelp">
+    <h3>About the speech patterns</h3>
+    <p>They’re measured in your browser from the sound itself: pitch with the YIN method, and syllables and pauses with the method of de Jong and Wempe (2009) that’s also used with the Praat speech tool. Pauses are silences of a quarter second or more. Words a minute is estimated from syllables, so treat it as approximate.</p>
+    <p>On this model, Expressiveness mostly shifts the pitch: higher settings sound higher and more dramatic. “Match the sample’s pace” time-stretches a copy of a take without changing its pitch.</p>
+  </section>
   <section id="about">
     <h3>How it works</h3>
     <ol class="steps">
@@ -395,7 +453,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   <section>
     <h3>Privacy and requirements</h3>
     <p>Your recordings and text stay on this device. The page only downloads code from jsDelivr and the model from Hugging Face. Once those are saved, a copy of this file opened from your computer works offline.</p>
-    <p>Desktop Chrome or Edge with WebGPU is fastest. CPU mode works in other browsers but runs on one core and can take minutes per sentence. You need about 4 GB of free memory, so phones usually can’t run it.</p>
+    <p>Desktop Chrome or Edge with WebGPU is fastest. CPU mode works in other browsers but is much slower: expect minutes per sentence. You need about 4 GB of free memory, so phones usually can’t run it.</p>
   </section>
   <section>
     <h3>Use it responsibly</h3>
@@ -747,6 +805,7 @@ const model = { ready: false, loading: false, device: null, cached: false, warne
 const ref = { raw: null, peaks: null, peakMax: 1, start: 0, name: '', key: 0, savedId: null, playhead: null };
 const gen = { running: false, stop: false, stopNow: null, loadingForGen: false };
 const rec = { active: false, starting: false, stream: null, mr: null, t0: 0, raf: 0, mctx: null, levels: [] };
+const pat = { key: -1, stats: null, timer: 0 };   // speech patterns of the current sample
 const encoded = new Set();
 let keyCounter = 0, takeNo = 0, inflight = null, liveSources = [], liveTimer = 0, saved = [];
 const deviceSel = $('device');
@@ -1192,6 +1251,7 @@ function syncRefUI() {
   if (has) drawClip(); else if (!rec.active) clearCanvas();
   renderVoices();
   updateGo();
+  schedulePatterns();
 }
 function setRef(pcm, { name = '', savedId = null, consent = false } = {}) {
   stopRefPlay();
@@ -1234,7 +1294,7 @@ function setStart(s) {
   ref.start = Math.round(Math.max(0, Math.min(dur - MAX_REF, s)) * 10) / 10;
   ref.key = ++keyCounter;
   $('refStart').value = ref.start; $('refStartOut').textContent = ref.start.toFixed(1) + ' s';
-  updateClipInfo(); drawClip();
+  updateClipInfo(); drawClip(); schedulePatterns();
 }
 $('refStart').oninput = e => setStart(+e.target.value);
 stage.addEventListener('click', e => {
@@ -1586,6 +1646,7 @@ async function generate() {
   if (!chunks.length) return showErr(new Error('There’s nothing speakable in that text.'));
   const exaggeration = +$('exag').value, pause = +$('pause').value, temperature = +$('temp').value, live = $('live').checked;
   const voiceName = ref.name || 'Unsaved sample', key = ref.key, sel = refSelection();
+  let sampleA = null; try { sampleA = key === pat.key ? pat.stats : analyzeSpeech(sel, SR); } catch {}
   let stopResolve;
   const stopP = new Promise(r => { stopResolve = r; });
   Object.assign(gen, { running: true, stop: false, stopNow: () => stopResolve(STOP) });
@@ -1675,7 +1736,7 @@ async function generate() {
     if (stopped || failed) parts.pop();          // drop the trailing pause after the last kept part
     const all = concat(parts);
     const p = peakOf(all); if (p > 0.98) { const k = 0.98 / p; for (let i = 0; i < all.length; i++) all[i] *= k; }
-    addTake({ pcm: all, text: stopped || failed ? doneText.join(' ') : text, voice: voiceName, secs: (tEnd - t0) / 1000, note: failed ? ' (incomplete)' : stopped ? ' (stopped early)' : '' });
+    addTake({ pcm: all, text: stopped || failed ? doneText.join(' ') : text, voice: voiceName, secs: (tEnd - t0) / 1000, note: failed ? ' (incomplete)' : stopped ? ' (stopped early)' : '', sample: sampleA, exag: exaggeration });
   }
   if (failed) {
     const gpu = runDevice === 'webgpu', auto = deviceSel.value === 'auto';
@@ -1725,8 +1786,9 @@ function addTake(t) {
   const slug = t.text.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 32) || 'speech';
   const el = document.createElement('article');
   el.className = 'take new';
+  el.id = 'take-' + no; el.dataset.no = no;
   el.innerHTML = `
-    <div class="th"><b></b><span></span></div>
+    <div class="th"><b tabindex="-1"></b><span></span></div>
     <q></q>
     <canvas class="wave-mini" aria-hidden="true"></canvas>
     <audio controls preload="auto"></audio>
@@ -1736,17 +1798,750 @@ function addTake(t) {
       <button class="btn outline sm" type="button" data-act="del">Delete</button>
     </div>`;
   el.querySelector('.th b').textContent = 'Take ' + no + t.note;
-  el.querySelector('.th span').textContent = `${t.voice} · ${dur.toFixed(1)} s · made in ${t.secs.toFixed(1)} s`;
+  el.querySelector('.th span').textContent = t.matched ? `${t.voice} · ${dur.toFixed(1)} s · re-timed copy of Take ${t.from}` : `${t.voice} · ${dur.toFixed(1)} s · made in ${t.secs.toFixed(1)} s`;
   el.querySelector('q').textContent = t.text.trim();
   const audio = el.querySelector('audio');
   audio.src = url;
   audio.addEventListener('play', () => { stopLive(); stopRefPlay(); });
   const a = el.querySelector('a'); a.href = url; a.download = `voice-${no}-${slug}.wav`;
-  el.querySelector('[data-act=reuse]').onclick = () => { $('text').value = t.text; updateStats(); $('text').focus(); };
+  el.querySelector('[data-act=reuse]').onclick = () => { $('text').value = t.text; $('text').dispatchEvent(new Event('input', { bubbles: true })); $('text').focus(); };
   el.querySelector('[data-act=del]').onclick = () => { URL.revokeObjectURL(url); el.remove(); if (!$('takeList').children.length) $('takeList').innerHTML = '<div class="empty-takes" id="noTakes">Generated clips appear here, newest first.</div>'; };
   $('takeList').querySelectorAll('.take.new').forEach(n => n.classList.remove('new'));
   $('takeList').prepend(el);
   requestAnimationFrame(() => miniWave(el.querySelector('canvas'), t.pcm));
+  setTimeout(() => takePatterns(el, t), 40);
+  return el;
+}
+
+/* ---------- speech patterns ---------- */
+// Measures how someone speaks: pitch level and range, intonation, pace, pauses, loudness and clarity.
+// Everything runs on the mono audio already in the tab. Tracks use 10 ms frames.
+const SP = {
+  hop: 0.01,          // frame step (s)
+  fmin: 65, fmax: 500, // pitch search range (Hz); starts above 50/60 Hz mains hum
+  yinThr: 0.15,       // YIN dip threshold
+  voicedMax: 0.3,     // highest YIN dip that still counts as voiced
+  silenceDb: -25,     // pause threshold, relative to the loud (99th percentile) frames, as in de Jong & Wempe
+  noiseMargin: 6,     // ...but never closer than this to the noise floor (dB), so noisy recordings still show pauses
+  noisyDb: 28,        // loud-to-floor range below this means background noise is strong enough to blur pauses and pace
+  minPause: 0.25,     // shortest silence counted as a pause (s)
+  minSound: 0.1,      // shortest burst of sound counted as speech (s)
+  minDip: 2,          // dB dip needed between two syllable peaks
+  smooth: 0.8,        // intensity smoothing (Gaussian sigma, in frames)
+  octave: 'local',    // octave-error repair: compare with neighbouring frames
+  jumpSt: 4,          // a frame this many semitones from its neighbours is dropped as a glitch
+};
+
+function spQuantile(arr, q) {
+  if (!arr.length) return NaN;
+  const a = Float64Array.from(arr).sort();
+  const p = (a.length - 1) * q, i = Math.floor(p), f = p - i;
+  return i + 1 < a.length ? a[i] * (1 - f) + a[i + 1] * f : a[i];
+}
+function spMedian(arr) { return spQuantile(arr, 0.5); }
+
+// Remove DC, rumble and most mains hum: 4th-order Butterworth high-pass at 80 Hz (two biquads).
+function spHighpass(x, sr) {
+  const y = Float32Array.from(x), w = Math.tan(Math.PI * 80 / sr);
+  for (const q of [0.5412, 1.3066]) {   // Butterworth pole pairs
+    const n = 1 / (1 + w / q + w * w), b0 = n, b1 = -2 * n, b2 = n, a1 = 2 * (w * w - 1) * n, a2 = (1 - w / q + w * w) * n;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < y.length; i++) { const v = y[i], o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = o; y[i] = o; }
+  }
+  return y;
+}
+
+// Low-pass (windowed sinc) and resample to `to` Hz. Used to run the pitch tracker at 8 kHz.
+function spResample(x, sr, to) {
+  const ratio = sr / to, n = Math.floor(x.length / ratio), y = new Float32Array(n);
+  const fc = 0.45 * to / sr, L = 40, h = new Float64Array(2 * L + 1);
+  let hs = 0;
+  for (let k = -L; k <= L; k++) {
+    const t = k === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * k) / (Math.PI * k);
+    const w = 0.42 + 0.5 * Math.cos(Math.PI * k / (L + 1)) + 0.08 * Math.cos(2 * Math.PI * k / (L + 1));   // Blackman
+    h[k + L] = t * w; hs += t * w;
+  }
+  for (let k = 0; k < h.length; k++) h[k] /= hs;
+  for (let i = 0; i < n; i++) {
+    const c = Math.round(i * ratio);
+    let acc = 0;
+    for (let k = -L; k <= L; k++) { const j = c + k; if (j >= 0 && j < x.length) acc += x[j] * h[k + L]; }
+    y[i] = acc;
+  }
+  return y;
+}
+
+// YIN pitch tracker (de Cheveigné & Kawahara 2002) on an 8 kHz signal.
+// Returns per-frame f0 (Hz, 0 = unvoiced), YIN dip (aperiodicity) and normalised autocorrelation at the period.
+function spYin(y, fs, nFrames, hopS) {
+  const W = Math.round(0.03 * fs), tMin = Math.floor(fs / SP.fmax), tMax = Math.ceil(fs / SP.fmin), H = hopS * fs;
+  const f0 = new Float32Array(nFrames), ap = new Float32Array(nFrames).fill(1), nac = new Float32Array(nFrames);
+  const d = new Float64Array(tMax + 2), rr = new Float64Array(tMax + 2), ee = new Float64Array(tMax + 2);
+  const span = W + tMax;
+  for (let k = 0; k < nFrames; k++) {
+    const s = Math.round(k * H + (H / 2) - span / 2 + 0.015 * fs);   // centre the analysis span on the frame time
+    if (s < 0 || s + span >= y.length) continue;
+    let e0 = 0;
+    for (let j = 0; j < W; j++) e0 += y[s + j] * y[s + j];
+    if (e0 < 1e-9) continue;
+    let et = e0, cum = 0;
+    d[0] = 1;
+    for (let t = 1; t <= tMax; t++) {
+      const a = y[s + W - 1 + t], b = y[s + t - 1];
+      et += a * a - b * b;
+      let r = 0;
+      for (let j = 0; j < W; j++) r += y[s + j] * y[s + j + t];
+      const dt = Math.max(0, e0 + et - 2 * r);
+      cum += dt;
+      d[t] = cum > 0 ? dt * t / cum : 1;
+      rr[t] = r; ee[t] = et;
+    }
+    let tau = -1;
+    for (let t = tMin; t <= tMax; t++) {
+      if (d[t] < SP.yinThr) { while (t + 1 <= tMax && d[t + 1] < d[t]) t++; tau = t; break; }
+    }
+    if (tau < 0) { let m = Infinity; for (let t = tMin; t <= tMax; t++) if (d[t] < m) { m = d[t]; tau = t; } }
+    let sh = 0;
+    if (tau > tMin && tau < tMax) {
+      const a = d[tau - 1], b = d[tau], c = d[tau + 1], den = a - 2 * b + c;
+      if (den > 0) sh = Math.max(-1, Math.min(1, 0.5 * (a - c) / den));
+    }
+    ap[k] = d[tau];
+    nac[k] = rr[tau] / Math.sqrt(e0 * ee[tau] + 1e-20);
+    f0[k] = fs / (tau + sh);
+  }
+  return { f0, ap, nac };
+}
+
+// Frame energy (dB) with a 30 ms Hann window, and a smoother intensity curve for finding syllables.
+function spEnergy(x, sr, nFrames, hopS) {
+  const W = Math.round(0.03 * sr), win = new Float64Array(W);
+  let ws = 0;
+  for (let i = 0; i < W; i++) { win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / W); ws += win[i] * win[i]; }
+  const pow = new Float64Array(nFrames);
+  for (let k = 0; k < nFrames; k++) {
+    const c = Math.round((k * hopS + hopS / 2 + 0.015) * sr), s = c - (W >> 1);
+    let acc = 0;
+    for (let i = 0; i < W; i++) { const j = s + i; if (j >= 0 && j < x.length) acc += x[j] * x[j] * win[i]; }
+    pow[k] = acc / ws;
+  }
+  // Light Gaussian smoothing of power (SP.smooth frames), giving a curve close to Praat's intensity for syllable peaks.
+  const sg = Math.max(0.01, SP.smooth), R = Math.ceil(3 * sg), g = [];
+  for (let i = -R; i <= R; i++) g.push(Math.exp(-0.5 * (i / sg) ** 2));
+  const db = new Float32Array(nFrames), sm = new Float32Array(nFrames);
+  for (let k = 0; k < nFrames; k++) {
+    db[k] = 10 * Math.log10(pow[k] + 1e-12);
+    let a = 0, wsum = 0;
+    for (let i = -R; i <= R; i++) { const j = k + i; if (j >= 0 && j < nFrames) { a += pow[j] * g[i + R]; wsum += g[i + R]; } }
+    sm[k] = 10 * Math.log10(a / wsum + 1e-12);
+  }
+  return { db, sm };
+}
+
+// Clean the raw pitch track: voicing decision, octave-error repair, short-blip removal, median smoothing.
+function spCleanPitch(raw, db, thr) {
+  const n = raw.f0.length, f = new Float32Array(n);
+  for (let k = 0; k < n; k++) if (raw.ap[k] < SP.voicedMax && db[k] > thr && raw.f0[k] >= SP.fmin && raw.f0[k] <= SP.fmax) f[k] = raw.f0[k];
+  const v = []; for (let k = 0; k < n; k++) if (f[k]) v.push(f[k]);
+  if (v.length < 5) return new Float32Array(n);
+  const m = spMedian(v);
+  if (SP.octave === 'local') {
+    // Octave jumps: a frame about twice or half its neighbours' pitch is a tracking error, not a real leap.
+    const g = Float32Array.from(f), w = [];
+    for (let k = 0; k < n; k++) {
+      if (!g[k]) continue;
+      w.length = 0;
+      for (let i = k - 8; i <= k + 8; i++) if (i !== k && i >= 0 && i < n && g[i]) w.push(g[i]);
+      if (w.length < 3) continue;
+      w.sort((a, b) => a - b);
+      const lm = w[w.length >> 1], r = g[k] / lm;
+      if (r > 1.8 && r < 2.25 && g[k] / 2 >= SP.fmin) f[k] = g[k] / 2;
+      else if (r < 0.56 && r > 0.44 && g[k] * 2 <= SP.fmax) f[k] = g[k] * 2;
+    }
+    for (let k = 0; k < n; k++) if (f[k] && (f[k] > 2.8 * m || f[k] < 0.4 * m)) f[k] = 0;
+  } else {
+    for (let k = 0; k < n; k++) {
+      if (!f[k]) continue;
+      let x = f[k];
+      if (x > 1.75 * m && x / 2 >= SP.fmin) x /= 2;
+      else if (x < 0.57 * m && x * 2 <= SP.fmax) x *= 2;
+      f[k] = x > 2 * m || x < 0.5 * m ? 0 : x;
+    }
+  }
+  // Isolated jumps: a frame far from its neighbours' pitch is a tracking error, usually at the edge of a voiced sound.
+  {
+    const g = Float32Array.from(f), w = [];
+    for (let k = 0; k < n; k++) {
+      if (!g[k]) continue;
+      w.length = 0;
+      for (let i = k - 4; i <= k + 4; i++) if (i !== k && i >= 0 && i < n && g[i]) w.push(g[i]);
+      if (w.length < 2) continue;
+      w.sort((a, b) => a - b);
+      if (Math.abs(12 * Math.log2(g[k] / w[w.length >> 1])) > SP.jumpSt) f[k] = 0;
+    }
+  }
+  // Drop voiced runs shorter than 40 ms (usually noise or a creak).
+  for (let k = 0; k < n;) {
+    if (!f[k]) { k++; continue; }
+    let e = k; while (e < n && f[e]) e++;
+    if (e - k < 4) for (let i = k; i < e; i++) f[i] = 0;
+    k = e;
+  }
+  // 5-point median within voiced runs.
+  const out = new Float32Array(n), w = [];
+  for (let k = 0; k < n; k++) {
+    if (!f[k]) continue;
+    w.length = 0;
+    for (let i = k - 2; i <= k + 2; i++) if (i >= 0 && i < n && f[i]) w.push(f[i]);
+    w.sort((a, b) => a - b);
+    out[k] = w[w.length >> 1];
+  }
+  return out;
+}
+
+// Sounding / silent intervals, as Praat's "To TextGrid (silences)" does: threshold relative to the loud frames,
+// silences shorter than minPause and sounds shorter than minSound are absorbed.
+function spIntervals(sm, thr) {
+  const n = sm.length, s = new Uint8Array(n);
+  for (let k = 0; k < n; k++) s[k] = sm[k] > thr ? 1 : 0;
+  const runs = [];
+  for (let k = 0; k < n;) { let e = k; while (e < n && s[e] === s[k]) e++; runs.push([s[k], k, e]); k = e; }
+  const minP = Math.round(SP.minPause / SP.hop), minS = Math.round(SP.minSound / SP.hop);
+  // short silences become sound, then short sounds become silence
+  for (const r of runs) if (!r[0] && r[2] - r[1] < minP) r[0] = 1;
+  const merge = rs => { const o = []; for (const r of rs) { const l = o[o.length - 1]; if (l && l[0] === r[0]) l[2] = r[2]; else o.push(r.slice()); } return o; };
+  let m = merge(runs);
+  for (const r of m) if (r[0] && r[2] - r[1] < minS) r[0] = 0;
+  m = merge(m);
+  return m;   // [isSound, startFrame, endFrame)
+}
+
+// Syllable nuclei after de Jong & Wempe (2009): intensity peaks above the threshold, separated by a dip of at
+// least 2 dB from the next peak, that fall on voiced speech.
+function spNuclei(sm, f0, thr) {
+  const n = sm.length, peaks = [];
+  for (let k = 1; k < n - 1; k++) if (sm[k] > thr && sm[k] > sm[k - 1] && sm[k] >= sm[k + 1]) peaks.push(k);
+  const valid = [];
+  for (let p = 0; p < peaks.length - 1; p++) {
+    let dip = Infinity;
+    for (let k = peaks[p]; k <= peaks[p + 1]; k++) if (sm[k] < dip) dip = sm[k];
+    if (sm[peaks[p]] - dip > SP.minDip) valid.push(peaks[p]);
+  }
+  // A peak on voiced speech: allow the pitch track to be voiced within 20 ms of the peak.
+  return valid.filter(k => { for (let i = k - 2; i <= k + 2; i++) if (i >= 0 && i < n && f0[i] > 0) return true; return false; });
+}
+
+function analyzeSpeech(input, sr) {
+  const x = spHighpass(input, sr), dur = x.length / sr;
+  const nFrames = Math.max(0, Math.floor((dur - 0.03) / SP.hop));
+  if (nFrames < 20) return null;
+  const en = spEnergy(x, sr, nFrames, SP.hop);
+  const fs = 8000, y = spResample(x, sr, fs);
+  const raw = spYin(y, fs, nFrames, SP.hop);
+  let loud = spQuantile(en.sm, 0.99);
+  const floor = spQuantile(en.sm, 0.05);
+  { // If speech fills under 1% of the frames, the 99th percentile lands in the background: use the loudest 0.3 s instead.
+    const top = Float32Array.from(en.sm).sort()[Math.max(0, nFrames - 30)];
+    if (top - loud > 10) loud = top;
+  }
+  const thr = Math.min(Math.max(loud + SP.silenceDb, floor + SP.noiseMargin), loud - 6);
+  const f0 = spCleanPitch(raw, en.db, Math.max(thr - 10, floor));
+  const iv = spIntervals(en.sm, thr);
+  const t = k => k * SP.hop + SP.hop / 2 + 0.015;   // frame centre time (s)
+
+  // Speech span: from the first to the last sounding interval.
+  const sound = iv.filter(r => r[0]);
+  if (!sound.length) return null;
+  const spanA = sound[0][1], spanB = sound[sound.length - 1][2];
+  const pauses = iv.filter(r => !r[0] && r[1] >= spanA && r[2] <= spanB).map(r => [t(r[1]) - SP.hop / 2, t(r[2]) - SP.hop / 2]);
+  const phrases = sound.map(r => [t(r[1]) - SP.hop / 2, t(r[2]) - SP.hop / 2, r[1], r[2]]);
+  const phonation = sound.reduce((a, r) => a + (r[2] - r[1]) * SP.hop, 0);
+  const span = (spanB - spanA) * SP.hop;
+  const pauseLens = pauses.map(p => p[1] - p[0]);
+
+  // Pitch statistics over voiced frames inside speech, in semitones relative to the speaker's median.
+  const vf = []; for (let k = 0; k < nFrames; k++) if (f0[k] > 0) vf.push(f0[k]);
+  const med = vf.length ? spMedian(vf) : 0;
+  const st = vf.map(v => 12 * Math.log2(v / med));
+  const mean = st.reduce((a, b) => a + b, 0) / (st.length || 1);
+  const sd = Math.sqrt(st.reduce((a, b) => a + (b - mean) ** 2, 0) / (st.length || 1));
+
+  // Phrase endings: pitch change over the last 250 ms of voicing in each phrase.
+  const endings = { rise: 0, fall: 0, level: 0 };
+  const endList = [];
+  for (const ph of phrases) {
+    const ks = []; for (let k = ph[2]; k < ph[3]; k++) if (f0[k] > 0) ks.push(k);
+    if (ks.length < 15 || ph[1] - ph[0] < 0.5) continue;
+    const tail = ks.slice(-25), xs = tail.map(k => k * SP.hop), ys = tail.map(k => 12 * Math.log2(f0[k] / med));
+    const xm = xs.reduce((a, b) => a + b, 0) / xs.length, ym = ys.reduce((a, b) => a + b, 0) / ys.length;
+    let num = 0, den = 0; for (let i = 0; i < xs.length; i++) { num += (xs[i] - xm) * (ys[i] - ym); den += (xs[i] - xm) ** 2; }
+    const change = den ? num / den * (xs[xs.length - 1] - xs[0]) : 0;
+    const kind = change >= 2 ? 'rise' : change <= -2 ? 'fall' : 'level';
+    endings[kind]++; endList.push({ t: t(tail[tail.length - 1]), change, kind });
+  }
+
+  const nuc = spNuclei(en.sm, f0, thr);
+  const loudVals = []; for (const r of sound) for (let k = r[1]; k < r[2]; k++) loudVals.push(en.sm[k]);
+  const peakDb = nuc.map(k => en.sm[k]);
+  const hnrVals = []; for (let k = 0; k < nFrames; k++) if (f0[k] > 0) { const c = Math.min(0.999, Math.max(0.001, raw.nac[k])); hnrVals.push(10 * Math.log10(c / (1 - c))); }
+
+  // Recording quality: steady background noise or hum, and clipping, both make pauses and pace less reliable.
+  let clipRun = 0, clipped = 0, pk = 0;
+  for (let i = 0; i < input.length; i++) { const v = Math.abs(input[i]); if (v > pk) pk = v; }
+  for (let i = 0; i < input.length; i++) { if (Math.abs(input[i]) >= 0.98 * pk) { if (++clipRun === 3) clipped += 3; else if (clipRun > 3) clipped++; } else clipRun = 0; }
+  const voicedS = vf.length * SP.hop, ar = phonation > 0 ? nuc.length / phonation : 0;
+  // Background level: measured only in silent stretches (pauses and the silence before and after speech), and only
+  // if there's at least 0.3 s of them. A clip with no silence (one generated sentence, tightly trimmed) has no measurable background.
+  const quiet = []; for (const r of iv) if (!r[0]) for (let k = r[1]; k < r[2]; k++) quiet.push(en.sm[k]);   // real silences, not dips between words
+  const noiseDb = quiet.length * SP.hop >= 0.3 ? spMedian(quiet) : null;
+  const quality = {
+    snrDb: noiseDb == null ? null : loud - noiseDb, noisy: noiseDb != null && loud - noiseDb < SP.noisyDb,
+    clipped: pk > 0 && clipped / input.length > 0.001,
+    // Speech has some voiced sound and pitch movement, and (when there's more than one syllable) a believable
+    // syllable rate; beeps, tones, hum and noise don't.
+    speech: voicedS >= 0.3 && sd >= 0.5 && (nuc.length < 2 || ar <= 9),
+  };
+
+  return {
+    quality,
+    dur, span, phonation, hop: SP.hop, frames: nFrames, t0: SP.hop / 2 + 0.015,   // frame k is at t0 + k * hop seconds
+    pitch: {
+      median: med, p5: vf.length ? spQuantile(vf, 0.05) : 0, p95: vf.length ? spQuantile(vf, 0.95) : 0,
+      rangeSt: vf.length ? 12 * Math.log2(spQuantile(vf, 0.95) / spQuantile(vf, 0.05)) : 0,
+      sdSt: sd, voiced: voicedS, track: f0,
+    },
+    pauses: {
+      list: pauses, count: pauses.length,
+      perMin: span > 0 ? pauses.length / (span / 60) : 0,
+      median: pauseLens.length ? spMedian(pauseLens) : 0,
+      mean: pauseLens.length ? pauseLens.reduce((a, b) => a + b, 0) / pauseLens.length : 0,
+      longest: pauseLens.length ? Math.max(...pauseLens) : 0,
+      share: span > 0 ? (span - phonation) / span : 0,
+    },
+    phrases: { list: phrases.map(p => [p[0], p[1]]), count: phrases.length, meanLen: phrases.length ? phonation / phrases.length : 0 },
+    rate: {
+      syllables: nuc.length, nuclei: nuc.map(t),
+      speech: span > 0 ? nuc.length / span : 0,          // syllables per second, pauses included
+      articulation: ar,   // syllables per second of actual speaking
+    },
+    loud: {
+      rangeDb: loudVals.length ? spQuantile(loudVals, 0.9) - spQuantile(loudVals, 0.1) : 0,
+      // how much louder the stressed syllables are than the rest (spread of syllable peak levels)
+      stressDb: peakDb.length > 3 ? spQuantile(peakDb, 0.9) - spQuantile(peakDb, 0.1) : 0,
+      track: en.sm, thr,
+    },
+    hnr: hnrVals.length ? spMedian(hnrVals) : 0,
+    endings, endList,
+  };
+}
+
+// Waveform-similarity overlap-add (WSOLA) time stretch: factor > 1 makes speech slower, pitch unchanged.
+function spStretch(x, factor, sr) {
+  const N = Math.round(0.03 * sr), Hs = N >> 1, D = Math.round(0.01 * sr), Ha = Hs / factor;
+  if (x.length < 2 * N || Math.abs(factor - 1) < 0.01) return Float32Array.from(x);
+  const outLen = Math.round(x.length * factor), out = new Float32Array(outLen + N), wsum = new Float32Array(outLen + N);
+  const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / N);
+  let prev = 0;
+  for (let k = 0; ; k++) {
+    const op = k * Hs; if (op >= outLen) break;
+    let pos;
+    if (k === 0) pos = 0;
+    else {
+      const nominal = Math.round(k * Ha), nat = prev + Hs;
+      let best = -Infinity; pos = Math.max(0, Math.min(x.length - N, nominal));
+      const lo = Math.max(0, nominal - D), hi = Math.min(x.length - N, nominal + D);
+      if (nat + N <= x.length) {
+        for (let c = lo; c <= hi; c += 2) {
+          let s = 0; for (let j = 0; j < Hs; j += 2) s += x[c + j] * x[nat + j];
+          if (s > best) { best = s; pos = c; }
+        }
+      }
+    }
+    if (pos + N > x.length) break;
+    for (let j = 0; j < N; j++) { out[op + j] += x[pos + j] * win[j]; wsum[op + j] += win[j]; }
+    prev = pos;
+  }
+  const y = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) y[i] = wsum[i] > 1e-3 ? out[i] / wsum[i] : 0;
+  return y;
+}
+
+// Join two clips with an equal-power crossfade of xf samples.
+function spJoin(a, b, xf) {
+  xf = Math.min(xf, a.length, b.length);
+  const y = new Float32Array(a.length + b.length - xf);
+  y.set(a.subarray(0, a.length - xf));
+  for (let i = 0; i < xf; i++) { const g = (i + 0.5) / xf * Math.PI / 2; y[a.length - xf + i] = a[a.length - xf + i] * Math.cos(g) + b[i] * Math.sin(g); }
+  y.set(b.subarray(xf), a.length);
+  return y;
+}
+// Resize a pause to `len` samples using its own room tone: shorten by joining its start and end, lengthen by repeating it.
+function spResizePause(seg, len, sr) {
+  const xf = Math.min(Math.round(0.01 * sr), seg.length >> 2);
+  if (len <= 0) return new Float32Array(0);
+  if (seg.length < 4 * xf || xf < 8) { const p = new Float32Array(len); p.set(seg.subarray(0, Math.min(len, seg.length))); return p; }
+  let src = seg;
+  while (src.length < len + xf) src = spJoin(src, seg, xf);
+  if (src.length === len) return src;
+  const h = Math.min(src.length, (len + xf) >> 1), t = len + xf - h;
+  return spJoin(src.subarray(0, h), src.subarray(src.length - t), xf);
+}
+// Re-time a take toward a target pace and pause length: speech parts are time-stretched, pauses resized.
+function spRetime(x, sr, a, { tempo = 1, pauseScale = 1 } = {}) {
+  const pieces = [];
+  let cur = 0;
+  for (const [p0, p1] of a.pauses.list) {
+    const s0 = Math.round(p0 * sr), s1 = Math.round(p1 * sr);
+    if (s0 > cur) pieces.push(['s', cur, s0]);
+    pieces.push(['p', s0, s1]); cur = s1;
+  }
+  if (cur < x.length) pieces.push(['s', cur, x.length]);
+  const xf = Math.round(0.005 * sr);
+  let y = new Float32Array(0);
+  for (const [kind, s0, s1] of pieces) {
+    const seg = x.subarray(s0, s1);
+    let part;
+    if (kind === 's') part = spStretch(seg, tempo, sr);
+    else {
+      const segS = seg.length / sr;
+      // Pauses only change when asked; then stay between 0.12 s and 2.5 s unless they were already outside that.
+      const want = pauseScale === 1 ? segS : Math.min(Math.max(segS * pauseScale, Math.min(segS, 0.12)), Math.max(segS, 2.5));
+      part = spResizePause(seg, Math.round(want * sr) + (y.length ? xf : 0) + xf, sr);   // the joins on each side overlap by xf
+    }
+    y = y.length ? spJoin(y, part, xf) : part;
+  }
+  return y;
+}
+
+// Everything above, for running the analysis in a worker.
+const SP_FNS = [spQuantile, spMedian, spHighpass, spResample, spYin, spEnergy, spCleanPitch, spIntervals, spNuclei, analyzeSpeech, spStretch, spJoin, spResizePause, spRetime];
+
+/* ---------- speech patterns: panel and take comparison ---------- */
+const NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const noteName = hz => { const n = Math.round(12 * Math.log2(hz / 440)) + 69; return NOTES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1); };
+const r05 = v => Math.round(v * 20) / 20;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const u = (n, unit) => n + '\u00a0' + unit;   // keep numbers and units on one line
+const steps = (a, b) => Math.round((a - b) * 20);   // difference in 0.05 slider steps, free of float noise
+
+// Long takes are analysed in a small worker so the page doesn't freeze; falls back to the main thread.
+let spWorker = null, spSeq = 0;
+const spWait = new Map();
+const spLocal = (op, args) => op === 'retime' ? spRetime(...args) : analyzeSpeech(...args);
+function spRun(op, args) {
+  if (spWorker === null) {
+    try {
+      const src = `const SP = ${JSON.stringify(SP)};\n${SP_FNS.map(f => f.toString()).join('\n')}\n` +
+        `onmessage = e => { const { id, op, args } = e.data; let r = null, err = null; try { r = op === 'retime' ? spRetime(...args) : analyzeSpeech(...args); } catch (x) { err = String(x && x.message || x); } postMessage({ id, r, err }); };`;
+      spWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      spWorker.onmessage = e => { const p = spWait.get(e.data.id); if (!p) return; spWait.delete(e.data.id); if (e.data.err) p.reject(new Error(e.data.err)); else p.resolve(e.data.r); };
+      spWorker.onerror = () => { spWorker = false; for (const [id, p] of spWait) { spWait.delete(id); try { p.resolve(spLocal(p.op, p.args)); } catch (x) { p.reject(x); } } };
+    } catch { spWorker = false; }
+  }
+  if (!spWorker) return new Promise(r => setTimeout(r, 0)).then(() => spLocal(op, args));
+  return new Promise((resolve, reject) => { const id = ++spSeq; spWait.set(id, { resolve, reject, op, args }); spWorker.postMessage({ id, op, args }); });
+}
+
+// Patterns of the part of the sample the model hears, cached per selection (at most 10 s, so quick).
+function sampleStats() {
+  if (!ref.raw) return null;
+  if (pat.key !== ref.key) {
+    pat.key = ref.key;
+    try { pat.stats = analyzeSpeech(refSelection(), SR); } catch (e) { console.warn('Speech analysis failed:', e); pat.stats = null; }
+  }
+  return pat.stats;
+}
+const isSpeech = a => !!a && a.quality.speech;
+
+// Plain-language labels. Cut-offs come from measuring read and conversational speech from 6 speakers.
+function describe(a) {
+  const p = a.pitch, hz = p.median, d = {};
+  d.pitch = { label: hz < 100 ? 'Very low' : hz < 145 ? 'Low' : hz < 200 ? 'Medium' : hz < 260 ? 'High' : 'Very high', detail: `${u(Math.round(hz), 'Hz')}, around ${noteName(hz)}` };
+  if (p.voiced >= 1) d.into = { label: p.sdSt < 2.2 ? 'Flat' : p.sdSt < 3 ? 'Steady' : p.sdSt < 4.2 ? 'Lively' : 'Very expressive', detail: `Moves over about ${u(Math.round(p.rangeSt), 'semitones')}` };
+  const ar = a.rate.articulation;
+  if (a.rate.syllables >= 4) {
+    const wpm = Math.round(a.rate.speech * 60 / 1.45 / 5) * 5;
+    d.pace = { label: ar < 3 ? 'Slow' : ar < 3.8 ? 'Unhurried' : ar < 4.7 ? 'Average' : ar < 5.4 ? 'Brisk' : 'Fast', detail: `${u(ar.toFixed(1), 'syllables')} a second while talking; about ${u(wpm, 'words')} a minute overall` };
+  }
+  const ps = a.pauses;
+  if (a.span >= 3) {
+    const len = ps.median >= 0.6 ? 'long' : ps.median <= 0.32 ? 'short' : '';
+    d.pauses = ps.count === 0 ? { label: 'Hardly pauses', detail: 'No silences of a quarter second or more' }
+      : ps.count === 1 ? { label: len ? `One ${len} pause` : 'One pause', detail: `${u(ps.median.toFixed(2), 's')}; silent ${ps.share < 0.005 ? 'under 1' : Math.round(ps.share * 100)}% of the time` }
+      : { label: len ? `${len[0].toUpperCase() + len.slice(1)} pauses` : 'Medium pauses', detail: `${ps.count} pauses, typically ${u(ps.median.toFixed(2), 's')}; silent ${Math.round(ps.share * 100)}% of the time` };
+  }
+  if (a.rate.syllables >= 5) { const sd = a.loud.stressDb; d.emph = { label: sd < 6 ? 'Even' : sd < 11 ? 'Natural' : 'Strong', detail: `Stressed syllables about ${u(Math.round(sd), 'dB')} louder than the rest` }; }
+  if (a.phonation >= 1.5) d.clar = { label: a.hnr >= 12 ? 'Clear' : a.hnr >= 9.5 ? 'Slightly breathy' : 'Breathy or noisy', detail: `Harmonics-to-noise ratio ${u(Math.round(a.hnr), 'dB')}${a.hnr < 9.5 ? '; background noise also lowers it' : ''}` };
+  const e = a.endings, tot = e.rise + e.fall + e.level;
+  if (tot >= 2) {
+    const all = tot === 2 ? 'Both' : `All ${tot}`, verb = { fall: 'fall', level: 'stay level', rise: 'rise' };
+    const only = ['fall', 'level', 'rise'].find(k => e[k] === tot);
+    const detail = only ? `${all} phrase endings ${verb[only]}` : `Of ${tot} phrase endings: ` + [['fall', 'falls', 'fall'], ['level', 'stays level', 'stay level'], ['rise', 'rises', 'rise']].filter(([k]) => e[k]).map(([k, one, many]) => `${e[k]} ${e[k] === 1 ? one : many}`).join(', ');
+    d.ends = { label: e.fall > e.rise && e.fall >= e.level ? 'Mostly falling' : e.rise > e.fall && e.rise >= e.level ? 'Often rising' : e.level > e.fall && e.level > e.rise ? 'Mostly level' : 'Mixed', detail };
+  }
+  return d;
+}
+function summarise(a, d) {
+  const into = d.into ? { Flat: 'fairly flat', Steady: 'steady', Lively: 'lively', 'Very expressive': 'very expressive' }[d.into.label] + ' intonation' : '';
+  const pace = d.pace ? { Slow: 'a slow', Unhurried: 'an unhurried', Average: 'an average', Brisk: 'a brisk', Fast: 'a fast' }[d.pace.label] + ' pace' : '';
+  const pl = d.pauses?.label || '';
+  const pauses = !pl ? '' : pl === 'Hardly pauses' ? 'hardly pausing' : /^One/.test(pl) ? `with ${pl.toLowerCase()}` : `with ${pl.toLowerCase().replace('medium', 'medium-length').replace('long', 'long, deliberate')}`;
+  let s = `A ${d.pitch.label.toLowerCase()}-pitched voice${into ? ' with ' + into : ''}`;
+  if (pace) s += `, speaking at ${pace}`;
+  if (pauses) s += (pace && pauses.startsWith('with') ? ' ' : ', ') + pauses;
+  s += '.';
+  if (d.ends?.label === 'Mostly falling') s += ' Phrases usually end on a falling pitch, like statements.';
+  else if (d.ends?.label === 'Often rising') s += ' Phrases often end on a rising pitch, like questions or unfinished thoughts.';
+  const why = [a.phonation < 3 ? 'the sample is short' : '', a.quality.noisy ? 'background noise or hum is fairly loud' : '', a.quality.clipped ? 'the recording is distorted (clipped)' : ''].filter(Boolean);
+  if (why.length) s += ` Treat this as rough: ${why.join(', and ')}${a.quality.noisy ? ', which blurs pitch, pauses and pace' : a.quality.clipped ? ', which blurs pauses and pace' : ''}.`;
+  return s;
+}
+
+function drawPatterns(cv, a, off = 0) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 600, h = cv.clientHeight || 200;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  if (!a) return;
+  const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+  const ink = v('--ink'), muted = v('--muted'), acc = v('--rec'), font = v('--font');
+  const L = 52, R = 10, T = 10, B = 24, pw = w - L - R, ph = h - T - B, dur = a.dur;
+  const X = t => L + clamp(t / dur, 0, 1) * pw;
+  const p = a.pitch;
+  let lo = Math.max(50, p.p5 / 1.35), hi = Math.min(560, p.p95 * 1.3);
+  if (!(hi / lo >= 2.2)) { const m = Math.sqrt(hi * lo) || 150; lo = m / 1.48; hi = m * 1.48; }
+  const Y = f => T + ph * (1 - Math.log(f / lo) / Math.log(hi / lo));
+  // pauses: tinted, hatched bands
+  for (const [t0, t1] of a.pauses.list) {
+    const x0 = X(t0), x1 = Math.max(x0 + 1, X(t1));
+    c.globalAlpha = 0.12; c.fillStyle = muted; c.fillRect(x0, T, x1 - x0, ph);
+    c.save(); c.beginPath(); c.rect(x0, T, x1 - x0, ph); c.clip();
+    c.globalAlpha = 0.35; c.strokeStyle = muted; c.lineWidth = 1; c.beginPath();
+    for (let x = x0 - ph; x < x1; x += 7) { c.moveTo(x, T + ph); c.lineTo(x + ph, T); }
+    c.stroke(); c.restore();
+  }
+  c.globalAlpha = 1;
+  // loudness, faint, along the bottom
+  const tr = a.loud.track, top = spQuantile(tr, 0.99), base = a.loud.thr;
+  c.globalAlpha = 0.16; c.fillStyle = ink; c.beginPath(); c.moveTo(X(a.t0), T + ph);
+  for (let k = 0; k < tr.length; k++) c.lineTo(X(a.t0 + k * a.hop), T + ph - clamp((tr[k] - base) / Math.max(1, top - base), 0, 1) * ph * 0.3);
+  c.lineTo(X(a.t0 + (tr.length - 1) * a.hop), T + ph); c.closePath(); c.fill(); c.globalAlpha = 1;
+  // grid and labels, drawn over the bands so they stay visible
+  c.font = `12px ${font}`; c.lineWidth = 1; c.fillStyle = muted; c.textBaseline = 'middle';
+  for (const f of [50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500]) {
+    if (f <= lo * 1.03 || f >= hi / 1.03) continue;
+    const y = Math.round(Y(f)) + 0.5;
+    c.globalAlpha = 0.35; c.strokeStyle = muted; c.beginPath(); c.moveTo(L, y); c.lineTo(w - R, y); c.stroke(); c.globalAlpha = 1;
+    c.fillText(u(f, 'Hz'), 4, y);
+  }
+  c.textBaseline = 'alphabetic';
+  const step = dur > 40 ? 10 : dur > 16 ? 5 : dur > 6 ? 2 : 1;
+  for (let t = Math.ceil(off / step - 1e-6) * step; t <= off + dur + 1e-6; t += step) { const tx = u(+t.toFixed(1), 's'), tw = c.measureText(tx).width; c.fillText(tx, clamp(X(t - off) - tw / 2, L, w - R - tw), h - 6); }
+  // typical pitch
+  { const y = Math.round(Y(p.median)) + 0.5; c.setLineDash([4, 4]); c.strokeStyle = muted; c.beginPath(); c.moveTo(L, y); c.lineTo(w - R, y); c.stroke(); c.setLineDash([]); }
+  // pitch contour
+  c.strokeStyle = acc; c.lineWidth = 2; c.lineJoin = 'round'; c.beginPath();
+  let pen = false, last = 0;
+  for (let k = 0; k < p.track.length; k++) {
+    const f = p.track[k];
+    if (f > 0) {
+      const x = X(a.t0 + k * a.hop), y = Y(clamp(f, lo, hi));
+      if (pen && Math.abs(12 * Math.log2(f / last)) < 2.5) c.lineTo(x, y); else c.moveTo(x, y);   // don't draw big leaps as lines
+      pen = true; last = f;
+    } else pen = false;
+  }
+  c.stroke();
+  // syllables
+  c.strokeStyle = ink; c.lineWidth = 1.5; c.globalAlpha = 0.6;
+  for (const t of a.rate.nuclei) { const x = Math.round(X(t)) + 0.5; c.beginPath(); c.moveTo(x, T + ph - 7); c.lineTo(x, T + ph); c.stroke(); }
+  c.globalAlpha = 1;
+}
+const patOffset = () => ref.raw && ref.raw.length / SR > MAX_REF ? ref.start : 0;
+
+function renderPatterns() {
+  const sec = $('patterns');
+  if (!ref.raw || rec.active) { sec.hidden = true; return; }
+  const first = sec.hidden;
+  sec.hidden = false;
+  if (first && window.innerWidth < 700) $('patMore').open = false;   // on phones, start with the summary only
+  const a = sampleStats();
+  $('patScope').textContent = ref.raw.length / SR > MAX_REF ? `Measured on the ${MAX_REF} seconds used for cloning (${ref.start.toFixed(1)}–${u((ref.start + MAX_REF).toFixed(1), 's')})` : 'Measured on the whole sample';
+  if (!isSpeech(a)) {
+    $('patSum').textContent = 'This doesn’t sound like enough clear speech to measure how it’s spoken. Try 5–10 seconds of one person talking.';
+    $('patMore').hidden = true; $('patSug').hidden = true;
+    return;
+  }
+  $('patMore').hidden = false; $('patSug').hidden = false;
+  const d = describe(a);
+  $('patSum').textContent = summarise(a, d);
+  $('patTiles').innerHTML = [['Pitch', d.pitch], ['Intonation', d.into], ['Pace', d.pace], ['Pauses', d.pauses], ['Emphasis', d.emph], ['Clarity', d.clar], ['Phrase endings', d.ends]]
+    .filter(([, x]) => x).map(([n, x]) => `<div class="tile"><span>${esc(n)}</span><b>${esc(x.label)}</b><i>${esc(x.detail)}</i></div>`).join('');
+  redrawPat(true);
+  renderPatternTip();
+}
+// Suggest the sample's pause length for the gap between script parts (only matters with more than one part).
+function renderPatternTip() {
+  const box = $('patSug'), a = pat.key === ref.key ? pat.stats : null;
+  if (!isSpeech(a)) return;
+  const el = $('pause'), cur = +el.value, parts = chunkText($('text').value, +$('chunk').value).length;
+  let html = '';
+  const ps = a.pauses;
+  if (ps.count >= 2 && !a.quality.noisy && parts > 1) {
+    const v = clamp(r05(ps.median), Math.max(0.15, +el.min), +el.max);
+    if (Math.abs(steps(v, cur)) >= 2) html = `<span>Your sample pauses about ${u(ps.median.toFixed(2), 's')} between phrases; the pause between your script’s ${parts} parts is ${u(cur.toFixed(2), 's')}.</span><button class="btn outline sm" type="button" data-pause="${v}">Use ${u(v.toFixed(2), 's')}</button>`;
+  }
+  box.innerHTML = html + '<p class="pat-note">Each new take is measured the same way and compared with this sample, with suggestions to bring it closer.</p>';
+  box.querySelector('[data-pause]')?.addEventListener('click', e => { setSlider('pause', +e.currentTarget.dataset.pause); $('pause').focus(); });
+}
+function schedulePatterns() { clearTimeout(pat.timer); pat.timer = setTimeout(renderPatterns, 120); }
+function setSlider(id, v) { const el = $(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
+let tipTimer = 0;
+const tipLater = () => { clearTimeout(tipTimer); tipTimer = setTimeout(() => { if (!$('patterns').hidden) renderPatternTip(); }, 250); };
+['pause', 'text', 'chunk'].forEach(id => $(id).addEventListener('input', tipLater));
+let patSz = '';
+function redrawPat(force) {
+  const c = $('patCanvas'), k = `${c.clientWidth}x${c.clientHeight}@${window.devicePixelRatio}`;
+  if (!c.clientWidth || $('patterns').hidden || (!force && k === patSz)) return;
+  patSz = k;
+  const a = pat.key === ref.key ? pat.stats : null;
+  drawPatterns(c, isSpeech(a) ? a : null, patOffset());
+}
+new ResizeObserver(() => redrawPat()).observe($('patCanvas'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => redrawPat(true));
+(function watchDpr() { const m = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`); m.addEventListener?.('change', () => { redrawPat(true); watchDpr(); }, { once: true }); })();
+$('patMore').addEventListener('toggle', () => { if ($('patMore').open) redrawPat(true); });
+matchMedia('(min-width: 700px)').addEventListener?.('change', e => { if (e.matches) $('patMore').open = true; });   // its toggle is hidden on wide screens
+
+// Compare a take with the sample it was made from, and offer ways to bring it closer.
+async function takePatterns(el, t) {
+  if (!el.isConnected) return;
+  let a = null;
+  try { a = await spRun('analyse', [t.pcm, SR]); } catch (e) { console.warn('Speech analysis failed:', e); }
+  if (!a || !el.isConnected) return;
+  const s = isSpeech(t.sample) ? t.sample : null, rows = [], off = [];
+  // A re-timed copy: re-measuring pace and pauses would be thrown off by the stretching itself (it blurs the dips
+  // between syllables), so work them out from the original take and the exact change applied.
+  const rt = t.retime;
+  if (rt) {
+    a.rate.articulation = rt.art / rt.tempo;
+    a.pauses.count = rt.pauseCount; a.pauses.median = rt.pauseMed * rt.pauseScale;
+    a.span = rt.span * rt.tempo;
+  }
+  if (!isSpeech(a)) {
+    const n = document.createElement('p'); n.className = 'tp tp-none';
+    n.textContent = 'Speech patterns: no clear speech found in this take';
+    el.querySelector('.row').before(n);
+    return;
+  }
+  const det = document.createElement('details');
+  det.className = 'tp';
+  det.innerHTML = '<summary></summary>';
+  const sum = det.querySelector('summary');
+  const pct = r => Math.round(Math.abs(r - 1) * 100) + '%';
+  const noisy = !!(s && (s.quality.noisy || a.quality.noisy));
+  let dSt = null, paceOff = false, pausesOff = false;
+  const NC = 'Not compared (noisy)';
+  if (a.pitch.voiced >= 0.6) {
+    if (s && s.pitch.voiced >= 0.6 && !noisy) {
+      dSt = 12 * Math.log2(a.pitch.median / s.pitch.median);
+      const ok = Math.abs(dSt) <= 1.5, txt = ok ? 'Close' : `${Math.abs(dSt).toFixed(1)} semitones ${dSt > 0 ? 'higher' : 'lower'}`;
+      rows.push(['Pitch', u(Math.round(s.pitch.median), 'Hz'), u(Math.round(a.pitch.median), 'Hz'), txt, ok]);
+      if (!ok) off.push(`pitch ${txt}`);
+    } else rows.push(['Pitch', s?.pitch.median ? u(Math.round(s.pitch.median), 'Hz') : '–', u(Math.round(a.pitch.median), 'Hz'), noisy ? NC : '', null]);
+  }
+  if (a.pitch.voiced >= 1.5 && s && s.pitch.voiced >= 1.5) {
+    const sv = s.pitch.rangeSt.toFixed(1) + ' semitones', av = a.pitch.rangeSt.toFixed(1) + ' semitones';
+    if (noisy) rows.push(['Intonation range', sv, av, NC, null]);
+    else {
+      const r = a.pitch.rangeSt / Math.max(1, s.pitch.rangeSt), ok2 = r >= 0.7 && r <= 1.43, t2 = ok2 ? 'Similar' : r < 1 ? 'Flatter' : 'More varied';
+      rows.push(['Intonation range', sv, av, t2, ok2]);
+      if (!ok2) off.push(`intonation ${t2.toLowerCase()}`);
+    }
+  }
+  if (a.rate.syllables >= 4) {
+    if (s && s.rate.syllables >= 4 && !noisy) {
+      const r = a.rate.articulation / s.rate.articulation, ok = r >= 0.9 && r <= 1.11, txt = ok ? 'Close' : `${pct(r)} ${r > 1 ? 'faster' : 'slower'}`;
+      rows.push(['Pace', s.rate.articulation.toFixed(1) + ' syllables/s', a.rate.articulation.toFixed(1) + ' syllables/s', txt, ok]);
+      if (!ok) { off.push(txt); paceOff = true; }
+    } else rows.push(['Pace', s && s.rate.syllables >= 4 ? s.rate.articulation.toFixed(1) + ' syllables/s' : '–', a.rate.articulation.toFixed(1) + ' syllables/s', noisy ? NC : '', null]);
+  }
+  if (s && (s.pauses.count || a.pauses.count)) {
+    const sv = s.pauses.count ? u(s.pauses.median.toFixed(2), 's') : 'none', av = a.pauses.count ? u(a.pauses.median.toFixed(2), 's') : 'none';
+    if (noisy) rows.push(['Pauses', sv, av, NC, null]);
+    else if (s.pauses.count && a.pauses.count) {
+      const sm = s.pauses.median, am = a.pauses.median, ok = Math.abs(am - sm) <= 0.1 || (am / sm >= 0.7 && am / sm <= 1.43), txt = ok ? 'Close' : am > sm ? 'Longer' : 'Shorter';
+      rows.push(['Pauses', sv, av, txt, ok]);
+      if (!ok) { off.push(`pauses ${txt.toLowerCase()}`); pausesOff = true; }
+    } else if (s.pauses.count >= 2 && a.span >= 4) { rows.push(['Pauses', sv, av, 'No pauses', false]); off.push('no pauses'); }
+    else rows.push(['Pauses', sv, av, '', null]);
+  } else if (!s && a.pauses.count) rows.push(['Pauses', '–', u(a.pauses.median.toFixed(2), 's'), '', null]);
+  if (a.phonation >= 1.5) {
+    if (s && s.phonation >= 1.5) {
+      const dd = a.hnr - s.hnr;
+      rows.push(['Clarity', u(Math.round(s.hnr), 'dB'), u(Math.round(a.hnr), 'dB'), Math.abs(dd) <= 3 ? 'Similar' : dd > 0 ? 'Clearer' : 'Less clear', null]);
+    } else rows.push(['Clarity', '–', u(Math.round(a.hnr), 'dB'), '', null]);
+  }
+  const compared = rows.filter(r => r[4] != null).length;
+  sum.textContent = !s ? 'Speech patterns (the sample couldn’t be measured)' : !compared ? (noisy ? `Speech patterns: not compared, the ${s.quality.noisy ? 'sample' : 'take'} has background noise or hum` : 'Speech patterns: too little speech to compare')
+    : off.length ? 'Speech patterns: ' + off.slice(0, 2).join(', ') + (off.length > 2 ? ', …' : '') : 'Speech patterns: close to the sample';
+  if (!rows.length) {
+    const n = document.createElement('p'); n.className = 'tp tp-none';
+    n.textContent = 'Speech patterns: too little speech in this take to measure';
+    el.querySelector('.row').before(n);
+    return;
+  }
+  const wrap = document.createElement('div'), tbl = document.createElement('table');
+  wrap.className = 'tp-scroll';
+  tbl.innerHTML = '<thead><tr><th scope="col"><span class="sr">Measure</span></th><th scope="col">Sample</th><th scope="col">This take</th><th scope="col">Difference</th></tr></thead><tbody></tbody>';
+  for (const [n, sv, tv, diff, ok] of rows) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<th scope="row"></th><td></td><td></td><td></td>';
+    tr.children[0].textContent = n; tr.children[1].textContent = sv; tr.children[2].textContent = tv; tr.children[3].textContent = diff;
+    if (ok != null) tr.children[3].classList.add(ok ? 'ok' : 'off');
+    tbl.tBodies[0].appendChild(tr);
+  }
+  wrap.appendChild(tbl); det.appendChild(wrap);
+  if (noisy) { const n = document.createElement('p'); n.className = 'tp-note'; n.textContent = `Pitch, pace and pauses aren’t compared because the ${s.quality.noisy ? 'sample' : 'take'} has noticeable background noise or hum.`; det.appendChild(n); }
+  if (rt) { const n = document.createElement('p'); n.className = 'tp-note'; n.textContent = `This copy’s pace and pauses are worked out from Take ${t.from} and the change applied${rt.capped ? '; the change was limited to 25% so it still sounds natural' : ''}.`; det.appendChild(n); }
+  const acts = document.createElement('div'); acts.className = 'tp-acts';
+  const add = (text, label, fn, live) => { const p = document.createElement('div'); p.className = 'tp-act'; p.innerHTML = '<p></p><button class="btn outline sm" type="button"></button>'; p.firstChild.textContent = text; if (live) p.firstChild.setAttribute('role', 'status'); p.lastChild.textContent = label; p.lastChild.onclick = e => fn(e, p); acts.appendChild(p); };
+  // Pitch: on this model, Expressiveness mostly moves the pitch (higher setting, higher voice).
+  if (dSt != null && Math.abs(dSt) > 1.5 && t.exag != null) {
+    const ex = $('exag'), target = clamp(r05(t.exag - dSt * 0.06), +ex.min, +ex.max), st = steps(target, t.exag);
+    if (st * Math.sign(dSt) <= -1)
+      add(`Expressiveness mostly moves this model’s pitch: higher settings sound higher and more dramatic. This take used ${t.exag.toFixed(2)}; for the next one, try ${target.toFixed(2)}.`,
+        `Set Expressiveness to ${target.toFixed(2)}`, () => { setSlider('exag', target); ex.focus(); });
+  }
+  // Pace and pauses: a re-timed copy, pitch unchanged, with the speed change capped at 25% so it still sounds natural.
+  if (s && !t.matched && (paceOff || pausesOff)) {
+    const raw = paceOff ? a.rate.articulation / s.rate.articulation : 1, tempo = clamp(raw, 0.8, 1.25);
+    const pauseScale = pausesOff ? clamp(s.pauses.median / a.pauses.median, 0.5, 2.5) : 1;
+    const what = [tempo !== 1 ? `brings the pace from ${a.rate.articulation.toFixed(1)} to ${raw !== tempo ? 'about ' : ''}${(a.rate.articulation / tempo).toFixed(1)} syllables a second${raw !== tempo ? ' (as far as it still sounds natural)' : ''}` : '',
+      pauseScale !== 1 ? `${pauseScale > 1 ? 'lengthens' : 'shortens'} its pauses to about ${u((a.pauses.median * pauseScale).toFixed(2), 's')}` : ''].filter(Boolean).join(' and ');
+    const offer = `Make a re-timed copy of this take that ${what}, to match the sample. The pitch stays the same.`;
+    add(offer, 'Make a re-timed copy', async (e, box) => {
+      const b = e.currentTarget;
+      if (b.dataset.goto) {
+        const n = document.getElementById(b.dataset.goto);
+        if (n) { n.scrollIntoView({ block: 'center', behavior: 'smooth' }); n.querySelector('.th b')?.focus({ preventScroll: true }); return; }
+        delete b.dataset.goto; box.firstChild.textContent = offer; b.textContent = 'Make a re-timed copy';   // the copy was deleted
+        return;
+      }
+      b.disabled = true; b.textContent = 'Working…';
+      const t0 = performance.now();
+      try {
+        const y = await spRun('retime', [t.pcm, SR, a, { tempo, pauseScale }]);
+        if (!el.isConnected) return;   // the original was deleted meanwhile
+        const nel = addTake({ ...t, pcm: y, note: ' (re-timed)', matched: true, from: el.dataset.no, secs: (performance.now() - t0) / 1000,
+          retime: { tempo, pauseScale, capped: raw !== tempo, art: a.rate.articulation, pauseCount: a.pauses.count, pauseMed: a.pauses.median, span: a.span } });
+        box.firstChild.textContent = `Made Take ${nel.dataset.no}, a re-timed copy of this take.`;
+        b.dataset.goto = nel.id; b.textContent = `Show Take ${nel.dataset.no}`;
+      } catch (err) { box.firstChild.textContent = 'Couldn’t make the copy: ' + err.message; b.textContent = 'Make a re-timed copy'; }
+      b.disabled = false;
+      if (document.activeElement === document.body || document.activeElement === b) b.focus();   // don't steal focus from typing
+    }, true);
+  }
+  if (acts.children.length) det.appendChild(acts);
+  el.querySelector('.row').before(det);
 }
 
 /* ---------- boot ---------- */
