@@ -1,0 +1,1717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free voice cloner</title>
+<meta name="description" content="Clone a voice from a 5–10 second sample and make it say anything. Runs the open-source Chatterbox model entirely in your browser: free, private, no account.">
+<script>
+/* If the main script can't run (very old browser), show a message instead of a dead page. */
+window.__vcOk = false;
+addEventListener('load', function () { setTimeout(function () { if (!window.__vcOk) { var b = document.getElementById('tooOld'); if (b) b.hidden = false; var x = document.querySelectorAll('header, main'); for (var i = 0; i < x.length; i++) { x[i].inert = true; x[i].style.opacity = '.5'; } } }, 400); });
+</script>
+<script>
+/* On the hosted copy, a tiny service worker (sw.js) adds the headers that let the model use
+   several processor cores; the first visit reloads once to pick them up. Does nothing when
+   the page is opened as a file, inside a frame, or where sw.js isn't present. */
+(function () {
+  try {
+    var ss = window.sessionStorage, K = 'vc-coi-reload', touched = false;
+    if (window.crossOriginIsolated) { ss.removeItem(K); return; }
+    if (window.top !== window || !window.isSecureContext || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+    var mark = function () { touched = true; };
+    addEventListener('pointerdown', mark, true); addEventListener('keydown', mark, true);
+    navigator.serviceWorker.register('sw.js').then(function () {
+      var go = function () { if (touched || ss.getItem(K)) return; ss.setItem(K, '1'); location.reload(); };
+      if (navigator.serviceWorker.controller) go();
+      else navigator.serviceWorker.addEventListener('controllerchange', go);
+    }).catch(function () {});
+  } catch (e) {}
+})();
+</script>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#ffffff;--ink:#15161a;--muted:#5b5f6b;--line:#e2e3e8;--field:#8e919b;
+  --err-bg:#fdecea;--err-ink:#8f1d14;--err-line:#f5c2bd;
+  --deck:#131418;--deck2:#1c1d23;--deck-ink:#f1f1f3;--deck-muted:#a0a3ad;--deck-line:#2d2f37;--deck-edge:#6b6e78;
+  --rec:#e5372b;--rec-strong:#d32f24;--rec-soft:rgba(229,55,43,.2);
+  --radius:14px;
+  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1013;--ink:#ececef;--muted:#a3a6b0;--line:#2a2c33;--field:#6b6e78;--err-bg:#2a1414;--err-ink:#ffb4ab;--err-line:#5c2620}}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--font);overflow-x:clip;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:clamp(16px,4vw,40px)}
+h1,h2,h3{line-height:1.08;margin:0;font-weight:700;letter-spacing:-.015em}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:22px}
+h3{font-size:17px}
+p{margin:0}
+a{color:inherit}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled,select:disabled{cursor:not-allowed;opacity:.45}
+:focus-visible{outline:3px solid var(--rec);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#tooOld{background:#fff4c2;color:#3d3100;padding:14px 18px;font-size:16px;text-align:center}
+
+/* Top band: the studio */
+.band{background:var(--deck);color:var(--deck-ink);color-scheme:dark}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:18px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+.brand svg{flex:none}
+.top .links{display:flex;gap:18px;font-size:15px;color:var(--deck-muted);flex-wrap:wrap}
+.top .links a{text-decoration:none}.top .links a:hover{color:var(--deck-ink)}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,48px);padding-block:18px 44px;align-items:start}
+.intro{display:grid;gap:18px;padding-top:8px}
+.intro>p{color:#c9cbd2;font-size:17px;max-width:46ch}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+
+/* Model card */
+.model{background:var(--deck2);border:1px solid var(--deck-line);border-radius:var(--radius);padding:16px;display:grid;gap:12px}
+.model .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.model .state{font-weight:600}
+.model small,.deck small{color:var(--deck-muted);font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;background:#6b6e78;flex:none}
+.dot.on{background:#4ccf7c}.dot.busy{background:var(--rec);animation:pulse 1s infinite alternate}
+@keyframes pulse{to{opacity:.35}}
+.bar{height:8px;background:#2b2d35;border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--rec);transition:width .2s}
+.bar.busy>i{animation:pulse .9s infinite alternate}
+select.dark,input.dark{background:#24262d;border:1px solid var(--deck-edge);border-radius:10px;padding:9px 12px;font-size:16px;color:var(--deck-ink);min-height:44px}
+.linkish{background:none;border:0;padding:0;text-decoration:underline;color:var(--deck-muted);font-size:14px}
+.notice{background:#2a2410;border:1px solid #5a4a1c;color:#f3dfa0;border-radius:12px;padding:10px 12px;font-size:14.5px}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid transparent;font-weight:600;font-size:16px;text-decoration:none;white-space:nowrap}
+.btn svg{flex:none}
+.btn.rec{background:var(--rec-strong);color:#fff}
+.btn.rec:hover:not(:disabled){filter:brightness(.92)}
+.btn.light{background:#f1f1f3;color:#131418}
+.btn.ghost{background:transparent;border-color:var(--deck-edge);color:var(--deck-ink)}
+.btn.ghost:hover:not(:disabled){border-color:#9b9ea8}
+.btn.primary{background:var(--ink);color:var(--bg)}
+.btn.outline{background:transparent;border-color:var(--field);color:var(--ink)}
+.btn.outline:hover:not(:disabled){border-color:var(--ink)}
+.btn.big{min-height:54px;font-size:17px;padding:0 26px}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.btn.recording{animation:pulse .8s infinite alternate}
+
+/* Voice deck */
+.deck{background:var(--deck2);border:1px solid var(--deck-line);border-radius:18px;padding:clamp(14px,2.4vw,22px);display:grid;gap:14px}
+.deck-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.deck-head .row{display:flex;gap:8px;flex-wrap:wrap}
+.stage{position:relative;height:170px;border-radius:12px;background:#0d0e11;border:1px dashed #4a4c55;overflow:hidden;cursor:pointer}
+.stage.has{border-style:solid;border-color:#2d2f37;cursor:default}
+.stage.has.pick{cursor:pointer}
+.stage.live{cursor:default}
+.stage.drag{border-color:var(--rec);background:#1a0f0f}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.stage .empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:6px;padding:16px;color:var(--deck-muted);pointer-events:none}
+.stage .empty b{color:var(--deck-ink);font-weight:600}
+.stage .timer{position:absolute;top:10px;left:12px;font-variant-numeric:tabular-nums;font-weight:600;background:rgba(0,0,0,.55);padding:2px 10px;border-radius:99px;display:none}
+.stage.live .timer{display:block}
+.prompt{border-left:3px solid var(--rec);padding:2px 0 2px 12px;color:#c9cbd2;font-size:15px}
+.prompt b{color:var(--deck-ink);font-weight:600}
+.meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;font-size:15px;color:#c9cbd2}
+.meta .row{display:flex;gap:8px;flex-wrap:wrap}
+.range{display:grid;gap:4px}
+.range label{font-size:14px;color:var(--deck-muted)}
+input[type=range]{width:100%;accent-color:var(--rec);min-height:28px}
+.hints{display:grid;gap:4px;font-size:14px}
+.hint{color:#f0b049}.hint.good{color:#4ccf7c}
+.saverow{display:flex;gap:8px;flex-wrap:wrap}
+.saverow input{flex:1 1 180px}
+#clipTools{display:grid;gap:12px}
+.consent{display:flex;gap:10px;align-items:flex-start;font-size:15px;background:#24161a;border:1px solid #4a2a2e;border-radius:12px;padding:12px}
+.consent input{width:20px;height:20px;margin-top:2px;accent-color:var(--rec);flex:none}
+.voices{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;border:1px solid var(--deck-edge);border-radius:99px;overflow:hidden}
+.chip button{background:none;border:0;min-height:36px;padding:0 12px;font-size:14px}
+.chip button.x{padding:0 12px;color:var(--deck-muted);border-left:1px solid var(--deck-edge)}
+.chip.active{border-color:var(--rec);background:var(--rec-soft)}
+
+/* Errors */
+.err{background:var(--err-bg);color:var(--err-ink);border:1px solid var(--err-line);border-radius:12px;padding:12px 14px;font-size:15px;display:none}
+.err.on{display:block}
+.band .err{background:#2a1414;color:#ffb4ab;border-color:#5c2620}
+.err details{margin-top:8px;font-size:13px}.err summary{cursor:pointer}.err code{display:block;margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;opacity:.85}
+
+/* Workspace */
+.work{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(20px,4vw,44px);align-items:start;padding-block:40px 32px}
+@media(max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
+.panel{display:grid;gap:16px}
+.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.panel-head small{color:var(--muted);font-size:14px}
+textarea{width:100%;min-height:200px;resize:vertical;border:1px solid var(--field);border-radius:var(--radius);padding:14px 16px;font-size:17px;line-height:1.55;background:var(--bg)}
+textarea:focus{border-color:var(--ink);outline:none}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px 24px}
+.ctl{display:grid;gap:2px}
+.ctl .lab{display:flex;justify-content:space-between;font-size:15px;font-weight:600;gap:8px}
+.ctl .lab output{font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.ctl .ends{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);gap:8px}
+.check{display:flex;gap:10px;align-items:center;font-size:15px}
+.check input{width:20px;height:20px;accent-color:var(--rec);flex:none}
+details.adv{border-top:1px solid var(--line);padding-top:10px}
+details.adv summary{cursor:pointer;font-weight:600;font-size:15px;min-height:32px}
+details.adv .controls{margin-top:10px}
+.go{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.why{color:var(--muted);font-size:15px}
+.prog{display:none;gap:6px}
+.prog.on{display:grid}
+.prog .txt{display:flex;justify-content:space-between;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;gap:10px;flex-wrap:wrap}
+.prog .bar{background:var(--line)}
+
+/* Takes */
+.takes{display:grid;gap:12px}
+.take{border:1px solid var(--line);border-radius:var(--radius);padding:14px;display:grid;gap:10px;background:var(--bg)}
+.take.new{border-color:var(--rec)}
+.take .th{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--muted);flex-wrap:wrap}
+.take .th b{color:var(--ink);font-weight:600}
+.take q{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;quotes:none;font-size:15px}
+.take audio{width:100%;height:40px}
+.take .row{display:flex;gap:8px;flex-wrap:wrap}
+.empty-takes{border:1px dashed var(--line);border-radius:var(--radius);padding:28px 18px;text-align:center;color:var(--muted)}
+.wave-mini{height:36px;width:100%;display:block}
+
+/* Notes */
+.notes{border-top:1px solid var(--line);padding-block:40px 56px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:28px 40px}
+.notes section{display:grid;gap:10px;align-content:start}
+.notes p,.notes li{color:var(--muted);font-size:15.5px}
+.notes ul{margin:0;padding-left:20px;display:grid;gap:6px}
+.notes .steps{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.notes .steps li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px}
+.notes .steps i{font-style:normal;width:26px;height:26px;border-radius:50%;background:var(--rec-strong);color:#fff;display:grid;place-content:center;font-size:13px;font-weight:700}
+footer.band{padding-block:26px;font-size:14px;color:var(--deck-muted)}
+footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+@media(pointer:coarse){.btn.sm,.chip button{min-height:44px}.chip button.x{min-width:44px}.top .links a{display:inline-block;padding:10px 2px}.linkish{min-height:44px}}
+@media(forced-colors:active){.bar{border:1px solid CanvasText}.bar>i{forced-color-adjust:none;background:Highlight}.dot{forced-color-adjust:none;border:1px solid CanvasText}.stage{forced-color-adjust:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="tooOld" role="alert" hidden>This page couldn’t start in this browser. Please open it in a recent version of Chrome, Edge, Firefox or Safari (2023 or newer).</div>
+
+<header class="band">
+  <div class="wrap top">
+    <div class="brand">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#e5372b"/><path d="M7 14h1.5M10.5 10v8M14 6.5v15M17.5 9.5v9M21 12.5v3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+      Voice cloner
+    </div>
+    <nav class="links" aria-label="Page sections">
+      <a href="#script">Script</a><a href="#takes">Takes</a><a href="#tips">Tips</a><a href="#about">How it works</a>
+    </nav>
+  </div>
+  <div class="wrap hero">
+    <div class="intro">
+      <h1>Clone a voice right in your browser</h1>
+      <p>Record or upload 5–10 seconds of someone speaking, type what they should say, and hear it back in their voice. The open-source Chatterbox model runs on your own computer: free, no account, and nothing is uploaded.</p>
+
+      <div class="model" role="group" aria-label="AI model">
+        <div class="row">
+          <span class="dot" id="modelDot"></span>
+          <span class="state" id="modelState">Model not loaded</span>
+          <span class="sr" role="status" id="modelLive"></span>
+        </div>
+        <div class="bar" id="loadBar" hidden><i></i></div>
+        <small id="modelNote">One-time download of about 1.5 GB from Hugging Face, then saved in your browser for next time.</small>
+        <p class="notice" id="notice" hidden></p>
+        <div class="row">
+          <button class="btn light" id="loadBtn" type="button">Load model (1.5 GB)</button>
+          <label class="sr" for="device">Run on</label>
+          <select class="dark" id="device">
+            <option value="auto">Auto (GPU if available)</option>
+            <option value="webgpu">GPU (WebGPU)</option>
+            <option value="wasm">CPU (slower)</option>
+          </select>
+        </div>
+        <div class="err" id="modelErr" role="alert"></div>
+        <div class="row" id="cacheRow" hidden>
+          <small id="cacheInfo"></small>
+          <button class="linkish" id="clearCache" type="button">Delete downloaded files</button>
+        </div>
+      </div>
+    </div>
+
+    <section class="deck" id="voice" aria-labelledby="voiceTitle">
+      <div class="deck-head">
+        <h2 id="voiceTitle">Voice sample</h2>
+        <div class="row">
+          <button class="btn rec" id="recBtn" type="button">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="currentColor"/></svg>
+            <span>Record</span>
+          </button>
+          <button class="btn ghost" id="upBtn" type="button">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V2.5M4.5 6 8 2.5 11.5 6M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Upload audio
+          </button>
+          <input type="file" id="file" accept="audio/*,video/*,.wav,.mp3,.m4a,.ogg,.webm,.flac,.aac,.opus" hidden>
+        </div>
+      </div>
+
+      <div class="voices" id="voiceList" aria-label="Saved voices"></div>
+
+      <div class="stage" id="stage">
+        <canvas id="wave" aria-hidden="true"></canvas>
+        <div class="empty" id="stageEmpty">
+          <b>Drop an audio file here, click to choose one, or press Record</b>
+          <span>5–10 seconds of one person talking, with no music or background chatter</span>
+        </div>
+        <div class="timer" id="timer">0:00</div>
+      </div>
+
+      <p class="prompt" id="readPrompt"><b>Not sure what to say? Read this aloud:</b> “When the sunlight strikes raindrops in the air, they act as a prism and form a rainbow. The rainbow is a division of white light into many beautiful colors.”</p>
+
+      <div id="clipTools" hidden>
+        <div class="meta">
+          <span id="clipInfo"></span>
+          <span class="row">
+            <button class="btn ghost sm" id="playRef" type="button">Play</button>
+            <button class="btn ghost sm" id="clearRef" type="button">Remove</button>
+          </span>
+        </div>
+        <div class="range" id="startWrap" hidden>
+          <label for="refStart">Which 10 seconds to use: <output id="refStartOut">0.0 s</output> (or click the waveform)</label>
+          <input type="range" id="refStart" min="0" max="0" step="0.1" value="0">
+        </div>
+        <div class="hints" id="hints"></div>
+        <div class="saverow">
+          <label class="sr" for="voiceName">Voice name</label>
+          <input class="dark" id="voiceName" placeholder="Name this voice to save it" maxlength="40">
+          <button class="btn ghost" id="saveVoice" type="button">Save voice</button>
+        </div>
+      </div>
+
+      <div class="err" id="voiceErr" role="alert"></div>
+
+      <label class="consent">
+        <input type="checkbox" id="consent">
+        <span>This is my own voice, or I have the speaker’s permission to clone it. I won’t use it to deceive anyone.</span>
+      </label>
+    </section>
+  </div>
+</header>
+
+<main class="wrap work">
+  <section class="panel" id="script" aria-labelledby="scriptTitle">
+    <div class="panel-head">
+      <h2 id="scriptTitle">What should it say?</h2>
+      <small id="textStats"></small>
+    </div>
+    <label class="sr" for="text">Script</label>
+    <textarea id="text" spellcheck="true">Hi! This is a quick test of my cloned voice. It runs entirely inside the browser, so nothing I record ever leaves this computer.</textarea>
+
+    <div class="controls">
+      <div class="ctl">
+        <div class="lab"><label for="exag">Expressiveness</label><output id="exagOut">0.50</output></div>
+        <input type="range" id="exag" min="0" max="1.2" step="0.05" value="0.5">
+        <div class="ends"><span>Calm</span><span>Dramatic</span></div>
+      </div>
+      <div class="ctl">
+        <div class="lab"><label for="pause">Pause between parts</label><output id="pauseOut">0.25 s</output></div>
+        <input type="range" id="pause" min="0" max="1.2" step="0.05" value="0.25">
+        <div class="ends"><span>None</span><span>Long</span></div>
+      </div>
+    </div>
+
+    <details class="adv">
+      <summary>Advanced</summary>
+      <div class="controls">
+        <div class="ctl">
+          <div class="lab"><label for="temp">Variation</label><output id="tempOut">0.80</output></div>
+          <input type="range" id="temp" min="0" max="1.2" step="0.05" value="0.8">
+          <div class="ends"><span>Off (repeatable)</span><span>More varied</span></div>
+        </div>
+        <div class="ctl">
+          <div class="lab"><label for="chunk">Longest part per pass</label><output id="chunkOut">160 chars</output></div>
+          <input type="range" id="chunk" min="60" max="300" step="10" value="160">
+          <div class="ends"><span>Safer</span><span>Fewer passes</span></div>
+        </div>
+      </div>
+    </details>
+
+    <label class="check"><input type="checkbox" id="live" checked> Play each part as soon as it’s ready</label>
+
+    <div class="go">
+      <button class="btn primary big" id="genBtn" type="button">Generate speech</button>
+      <button class="btn outline big" id="stopBtn" type="button" hidden>Stop</button>
+      <span class="why" id="why"></span>
+    </div>
+    <div class="prog" id="prog">
+      <div class="txt"><span id="progText" role="status">Starting…</span><span id="progTime"></span></div>
+      <div class="bar"><i id="progBar"></i></div>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section class="panel" id="takes" aria-labelledby="takesTitle">
+    <div class="panel-head">
+      <h2 id="takesTitle">Takes</h2>
+      <small>Kept until you close the tab, so download the ones you want</small>
+    </div>
+    <div class="takes" id="takeList">
+      <div class="empty-takes" id="noTakes">Generated clips appear here, newest first.</div>
+    </div>
+  </section>
+</main>
+
+<div class="wrap notes">
+  <section id="tips">
+    <h3>Getting a good clone</h3>
+    <ul>
+      <li>Use 5–10 seconds of clear speech from one person. More than 10 seconds doesn’t help.</li>
+      <li>Record in a quiet room about a hand’s width from the mic. Avoid music, echo and other voices.</li>
+      <li>The clone copies the sample’s style: a lively sample gives lively speech.</li>
+      <li>Use normal punctuation. Long text is split at sentence ends into parts (up to 160 characters by default) that are joined with a short pause.</li>
+      <li>If a take sounds off, generate it again: each run reads it a little differently (set Variation to Off under Advanced for repeatable results).</li>
+      <li>Numbers, prices, times and dates are spelled out automatically, since the model reads words more reliably than digits.</li>
+    </ul>
+  </section>
+  <section id="about">
+    <h3>How it works</h3>
+    <ol class="steps">
+      <li><i>1</i><span>A speech encoder turns your sample into a speaker fingerprint and a few seconds of voice tokens.</span></li>
+      <li><i>2</i><span>A small language model writes new speech tokens for your text, in that voice.</span></li>
+      <li><i>3</i><span>A decoder turns the tokens into 24 kHz audio, which you can play or save as WAV.</span></li>
+    </ol>
+    <p>Everything runs with ONNX Runtime Web, on your graphics card (WebGPU) or processor (WebAssembly).</p>
+  </section>
+  <section>
+    <h3>Privacy and requirements</h3>
+    <p>Your recordings and text stay on this device. The page only downloads code from jsDelivr and the model from Hugging Face. Once those are saved, a copy of this file opened from your computer works offline.</p>
+    <p>Desktop Chrome or Edge with WebGPU is fastest. CPU mode works in other browsers but runs on one core and can take minutes per sentence. You need about 4 GB of free memory, so phones usually can’t run it.</p>
+  </section>
+  <section>
+    <h3>Use it responsibly</h3>
+    <p>Only clone your own voice or a voice you have clear permission to use. Don’t use cloned speech to impersonate, mislead or defraud anyone. Tell listeners when audio is synthetic.</p>
+    <p>Model: <a href="https://github.com/resemble-ai/chatterbox">Chatterbox</a> by Resemble AI (MIT license), ONNX build <a href="https://huggingface.co/onnx-community/chatterbox-ONNX">onnx-community/chatterbox-ONNX</a>. Runtime: <a href="https://github.com/huggingface/transformers.js">Transformers.js</a> (Apache 2.0).</p>
+  </section>
+</div>
+
+<footer class="band">
+  <div class="wrap">
+    <span>Voice cloner · one HTML file · runs locally</span>
+    <span id="envInfo"></span>
+  </div>
+</footer>
+
+<!-- Inference worker. Runs as a classic worker from a blob: URL so it works from file:// and any static host. -->
+<script type="text/plain" id="workerSrc">
+'use strict';
+self.postMessage({ type: 'hello' });
+var TJS_URLS = [
+  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js',
+  'https://unpkg.com/@huggingface/transformers@4.3.2/dist/transformers.min.js',
+];
+var MODEL_ID = 'onnx-community/chatterbox-ONNX';
+var HF = 'https://huggingface.co/' + MODEL_ID + '/resolve/main/';
+var T = null, model = null, processor = null, device = null, lastDev = null, stopper = null, stepHook = null, decodeHook = null, curGuard = null, skipStall = false;
+var MinP = null, StallGuard = null;
+var voices = new Map();
+var queue = Promise.resolve();
+
+// ONNX Runtime's WASM backend never returns to the event loop during generate(), so a 'stop'
+// message would wait for the whole part. Yielding one macrotask per decoding step fixes that.
+var chan = new MessageChannel(), waiters = [];
+chan.port1.onmessage = function () { var r = waiters.shift(); if (r) r(); };
+function yieldTask() { return new Promise(function (r) { waiters.push(r); chan.port2.postMessage(0); }); }
+function stage(s) { self.postMessage({ type: 'stage', data: { stage: s } }); }
+
+async function lib() {
+  if (T) return T;
+  var lastErr = null;
+  for (var i = 0; i < TJS_URLS.length && !T; i++) {
+    try { T = await import(TJS_URLS[i]); }
+    catch (e) { lastErr = e; continue; }
+    if (i > 0) {
+      // Loaded from the backup CDN: fetch ONNX Runtime's wasm files from there too.
+      var w = T.env.backends && T.env.backends.onnx && T.env.backends.onnx.wasm;
+      if (w && w.wasmPaths && typeof w.wasmPaths === 'object') {
+        var swap = function (u) { return String(u).replace('https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/'); };
+        w.wasmPaths = { mjs: swap(w.wasmPaths.mjs), wasm: swap(w.wasmPaths.wasm) };
+      }
+    }
+  }
+  if (!T) throw new Error('Could not download the AI runtime (' + ((lastErr && lastErr.message) || 'network error') + ')');
+  T.env.allowLocalModels = false;
+  // min-p filtering, as in Chatterbox's own sampler (runs after temperature).
+  MinP = class extends T.LogitsProcessor {
+    constructor(p) { super(); this.p = p; }
+    _call(ids, logits) {
+      for (var b = 0; b < ids.length; b++) {
+        var d = logits[b].data, m = -Infinity, i;
+        for (i = 0; i < d.length; i++) if (d[i] > m) m = d[i];
+        var th = m + Math.log(this.p);
+        for (i = 0; i < d.length; i++) if (d[i] < th) d[i] = -Infinity;
+      }
+      return logits;
+    }
+  };
+  // Stops a part that has got stuck repeating one token (heard as a long silence).
+  StallGuard = class extends T.StoppingCriteria {
+    constructor(n) { super(); this.n = n; this.hit = false; }
+    _call(ids) {
+      var self_ = this;
+      return ids.map(function (s) {
+        var L = s.length; if (L < self_.n) return false;
+        var t = s[L - 1];
+        for (var i = L - self_.n; i < L; i++) if (s[i] !== t) return false;
+        self_.hit = true; return true;
+      });
+    }
+  };
+  return T;
+}
+
+async function gpuInfo() {
+  try {
+    if (!self.navigator || !navigator.gpu) return { ok: false, f16: false };
+    var a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    return a ? { ok: true, f16: a.features.has('shader-f16') } : { ok: false, f16: false };
+  } catch (e) { return { ok: false, f16: false }; }
+}
+
+function modelFiles(lm) {
+  // [path, approximate size in bytes]; real sizes come from the responses.
+  return [
+    ['onnx/embed_tokens.onnx', 3e4], ['onnx/embed_tokens.onnx_data', 61.6e6],
+    ['onnx/speech_encoder.onnx', 1.2e6], ['onnx/speech_encoder.onnx_data', 591.3e6],
+    ['onnx/language_model_' + lm + '.onnx', 2e5], ['onnx/language_model_' + lm + '.onnx_data', lm === 'q4f16' ? 304.7e6 : 353.6e6],
+    ['onnx/conditional_decoder.onnx', 6.4e6], ['onnx/conditional_decoder.onnx_data', 534e6],
+  ];
+}
+
+// Download every model file completely into the browser cache before building the model.
+// Building a session blocks this thread for a long time; if downloads were still running then,
+// they would stall and could be dropped by the server.
+async function prefetch(lm) {
+  var cache;
+  try { if (!self.caches) return 'nocache'; cache = await caches.open('transformers-cache'); } catch (e) { return 'nocache'; }
+  stage('check');
+  var files = modelFiles(lm), sizes = files.map(function (f) { return f[1]; }), got = files.map(function () { return 0; });
+  var todo = [];
+  for (var i = 0; i < files.length; i++) {
+    var hit = null;
+    try { hit = await cache.match(HF + files[i][0]); } catch (e) {}
+    if (hit) { var l = +hit.headers.get('content-length'); if (l) sizes[i] = l; got[i] = sizes[i]; } else todo.push(i);
+  }
+  if (!todo.length) return 'cached';
+  try {
+    // Not enough storage for the files: skip saving and let them stream straight into the model.
+    var est = self.navigator && navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+    var need = todo.reduce(function (a, k) { return a + sizes[k]; }, 0);
+    if (est && est.quota && est.quota - (est.usage || 0) < need * 1.1) return 'nocache';
+  } catch (e) {}
+  stage('download');
+  var sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
+  var last = 0;
+  var report = function (force) {
+    var now = Date.now();
+    if (!force && now - last < 250) return;
+    last = now;
+    self.postMessage({ type: 'dl', data: { loaded: sum(got), total: sum(sizes) } });
+  };
+  report(true);
+  var dead = null, ctrls = new Set();
+  async function one(i) {
+    var url = HF + files[i][0];
+    for (var attempt = 1; ; attempt++) {
+      if (dead) throw dead;
+      got[i] = 0;
+      var ac = new AbortController(), idle = 0;
+      // A connection that delivers nothing for 60 s is dropped and retried.
+      var arm = function () { clearTimeout(idle); idle = setTimeout(function () { ac.abort(); }, 60000); };
+      ctrls.add(ac);
+      try {
+        arm();
+        var res = await fetch(url, { signal: ac.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status + ' for ' + files[i][0]);
+        var len = +res.headers.get('content-length');
+        if (len) sizes[i] = len;
+        var reader = res.body.getReader();
+        var body = new ReadableStream({
+          pull: async function (ctrl) {
+            arm();
+            var r = await reader.read();
+            if (r.done) { ctrl.close(); return; }
+            got[i] += r.value.byteLength; report(false); ctrl.enqueue(r.value);
+          },
+          cancel: function (why) { return reader.cancel(why); },
+        });
+        var headers = { 'content-type': res.headers.get('content-type') || 'application/octet-stream' };
+        if (len) headers['content-length'] = String(len);
+        await cache.put(url, new Response(body, { headers: headers }));
+        got[i] = sizes[i]; report(true);
+        return;
+      } catch (e) {
+        if (dead) throw dead;
+        if (e && e.name === 'QuotaExceededError') throw e;
+        if (attempt >= 4) throw new Error('Download of ' + files[i][0] + ' kept failing (' + ((e && e.message) || e) + ')');
+        await new Promise(function (r) { setTimeout(r, 1500 * attempt); });
+      } finally { clearTimeout(idle); ctrls.delete(ac); }
+    }
+  }
+  var q = todo.slice().sort(function (a, b) { return sizes[b] - sizes[a]; });
+  var pool = function () { return !dead && q.length ? one(q.shift()).then(pool) : Promise.resolve(); };
+  var lane = function () {
+    return pool().catch(function (e) {
+      if (!dead) { dead = e; ctrls.forEach(function (c) { c.abort(); }); }   // stop the other downloads too
+      throw dead;
+    });
+  };
+  try {
+    await Promise.all([lane(), lane(), lane()]);
+  } catch (e) {
+    if (e && e.name === 'QuotaExceededError') return 'nocache';   // not enough storage: stream without saving
+    throw e;
+  }
+  return 'downloaded';
+}
+
+function need() { if (!model || !processor) throw new Error('The model is not loaded yet.'); }
+
+var jobs = {
+  load: async function (d, progress) {
+    stage('runtime');
+    var t = await lib();
+    var gpu = await gpuInfo();
+    var dev = d.want === 'auto' ? (gpu.ok ? 'webgpu' : 'wasm') : d.want;
+    lastDev = dev;
+    self.postMessage({ type: 'stage', data: { stage: 'device', device: dev } });
+    if (dev === 'webgpu' && !gpu.ok) throw new Error('WebGPU is not available in this browser.');
+    if (model && device === dev) return { device: device };
+    if (model) { try { await model.dispose(); } catch (e) {} model = null; device = null; voices.clear(); }
+    var lm = dev === 'webgpu' && gpu.f16 ? 'q4f16' : 'q4';
+    var how = await prefetch(lm);
+    if (!processor) processor = await t.AutoProcessor.from_pretrained(MODEL_ID);
+    self.postMessage({ type: 'stage', data: { stage: how === 'nocache' ? 'stream' : 'init', device: dev } });
+    var opts = {
+      device: dev,
+      dtype: { embed_tokens: 'fp32', speech_encoder: 'fp32', language_model: lm, conditional_decoder: 'fp32' },
+    };
+    if (how === 'nocache') opts.progress_callback = progress;   // files still to download: report as they stream
+    var m = await t.ChatterboxModel.from_pretrained(MODEL_ID, opts);
+    var fwd = m.forward.bind(m);
+    m.forward = async function (x) { await yieldTask(); if (stepHook) stepHook(); return fwd(x); };
+    // Skip the (slow, uninterruptible) audio decoder for a part that was stopped, and report when it starts.
+    var dec = m.sessions && m.sessions['conditional_decoder'];
+    if (dec && typeof dec.run === 'function') {
+      var decRun = dec.run.bind(dec);
+      dec.run = function (feeds, o) {
+        if (((stopper && stopper.interrupted) || (skipStall && curGuard && curGuard.hit)) && feeds && feeds.speech_tokens) {
+          var Ctor = feeds.speech_tokens.constructor;
+          return Promise.resolve({ waveform: new Ctor('float32', new Float32Array(1), [1, 1]) });
+        }
+        if (decodeHook) decodeHook();
+        return decRun(feeds, o);
+      };
+    }
+    model = m; device = dev;
+    return { device: dev, lm: lm, cache: how };
+  },
+
+  encode: async function (d) {
+    need();
+    var pcm = new Float32Array(d.pcm);
+    var out = await model.encode_speech(new T.Tensor('float32', pcm, [1, pcm.length]));
+    voices.set(d.key, out);
+    while (voices.size > 8) voices.delete(voices.keys().next().value);
+    return {};
+  },
+
+  speak: async function (d) {
+    need();
+    var v = voices.get(d.key);
+    if (!v) throw new Error('VOICE_MISSING');
+    var inputs = await processor(d.text);
+    var opts = Object.assign({}, inputs, v, { exaggeration: d.exaggeration, max_new_tokens: d.maxTokens });
+    // Chatterbox's own recipe: temperature + min-p over the full vocabulary (top_k 0). Variation 0 = greedy.
+    if (d.temperature > 0) Object.assign(opts, { do_sample: true, temperature: d.temperature, top_k: 0, logits_processor: [new MinP(0.05)] });
+    stopper = new T.InterruptableStoppingCriteria();
+    var guard = new StallGuard(30);
+    curGuard = guard; skipStall = !!d.skipStalled;
+    opts.stopping_criteria = [stopper, guard];
+    var n = 0;
+    stepHook = function () { n++; if (n < 4 || n % 4 === 0) self.postMessage({ type: 'steps', data: { n: n } }); };
+    decodeHook = function () { self.postMessage({ type: 'stage', data: { stage: 'decode', n: n } }); };
+    try {
+      var wav = await model.generate(opts);
+      var pcm = new Float32Array(wav.data);
+      return { pcm: pcm.buffer, interrupted: stopper.interrupted, stalled: guard.hit, steps: n, __transfer: [pcm.buffer] };
+    } finally { stopper = null; stepHook = null; decodeHook = null; curGuard = null; skipStall = false; }
+  },
+};
+
+async function run(m) {
+  var progress = function (p) {
+    if (p && p.status === 'progress_total') self.postMessage({ type: 'progress', data: { loaded: p.loaded, total: p.total, progress: p.progress } });
+    else if (p && p.status === 'done' && /\.onnx_data$/.test(p.file || '')) self.postMessage({ type: 'progress', data: { done: p.file } });
+  };
+  try {
+    var fn = jobs[m.type];
+    if (!fn) throw new Error('Unknown job ' + m.type);
+    var result = await fn(m.data || {}, progress);
+    var transfer = (result && result.__transfer) || [];
+    if (result) delete result.__transfer;
+    self.postMessage({ id: m.id, result: result }, transfer);
+  } catch (err) {
+    self.postMessage({ id: m.id, error: (err && err.message) || String(err), name: err && err.name, device: lastDev });
+  }
+}
+
+self.onmessage = function (e) {
+  var m = e.data;
+  if (m.type === 'stop') { if (stopper) stopper.interrupt(); return; }
+  queue = queue.then(function () { return run(m); });
+};
+</script>
+
+<script>
+{
+const SR = 24000;            // Chatterbox works at 24 kHz in and out
+const MAX_REF = 10;          // seconds of reference audio the model uses
+const MAX_REC = 20;          // auto-stop recording after this many seconds
+const CDN_PROBE = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/package.json';
+const CDN_PROBE2 = 'https://unpkg.com/@huggingface/transformers@4.3.2/package.json';
+const HF_PROBE = 'https://huggingface.co/onnx-community/chatterbox-ONNX/resolve/main/preprocessor_config.json';
+const PREVIEW_MSG = 'This page is open inside a preview window, which blocks the model download. Save voice-cloner.html to your computer and open it directly in Chrome or Edge (double-click the file).';
+const $ = id => document.getElementById(id);
+const store = (() => { try { const k = '__t'; localStorage.setItem(k, k); localStorage.removeItem(k); return localStorage; } catch { return null; } })();
+const pref = (k, v) => { if (!store) return v; try { const s = store.getItem('vc.' + k); return s == null ? v : JSON.parse(s); } catch { return v; } };
+const setPref = (k, v) => { try { store?.setItem('vc.' + k, JSON.stringify(v)); } catch {} };
+const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
+const mb = b => b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : Math.round(b / 1e6) + ' MB';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const short = s => { s = String(s || 'unknown error').replace(/\s+/g, ' ').trim(); return s.length > 180 ? s.slice(0, 177) + '…' : s; };
+
+/* ---------- environment ---------- */
+const UA = navigator.userAgent;
+let framed = false; try { framed = window.self !== window.top; } catch { framed = true; }
+const phone = !!navigator.userAgentData?.mobile || /Android|iPhone|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const lowMem = !!navigator.deviceMemory && navigator.deviceMemory <= 4;
+const risky = phone || lowMem;
+let canCache = false; try { canCache = isSecureContext && !!self.caches; } catch {}
+let gpuOk = false, gpuF16 = false;
+
+/* ---------- app state ---------- */
+const model = { ready: false, loading: false, device: null, cached: false, warned: false, gpuFailed: '' };
+const ref = { raw: null, peaks: null, peakMax: 1, start: 0, name: '', key: 0, savedId: null, playhead: null };
+const gen = { running: false, stop: false, stopNow: null, loadingForGen: false };
+const rec = { active: false, starting: false, stream: null, mr: null, t0: 0, raf: 0, mctx: null, levels: [] };
+const encoded = new Set();
+let keyCounter = 0, takeNo = 0, inflight = null, liveSources = [], liveTimer = 0, saved = [];
+const deviceSel = $('device');
+
+/* ---------- errors ---------- */
+const ERR_IDS = ['err', 'modelErr', 'voiceErr'];
+function showErr(e, where = 'err', details = '') {
+  for (const id of ERR_IDS) $(id).classList.remove('on');
+  const el = $(where);
+  el.textContent = (e && e.message) || String(e);
+  if (details) {
+    const d = document.createElement('details'), s = document.createElement('summary'), c = document.createElement('code');
+    s.textContent = 'Technical details'; c.textContent = details;
+    d.append(s, c); el.append(d);
+  }
+  el.classList.add('on');
+  const r = el.getBoundingClientRect();
+  if (r.top < 0 || r.bottom > innerHeight) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function hideErr(which) { for (const id of which ? [which] : ERR_IDS) $(id).classList.remove('on'); }
+let lastAnnounce = '';
+function announce(t) { if (t !== lastAnnounce) { lastAnnounce = t; $('modelLive').textContent = t; } }
+
+/* ---------- worker bridge ---------- */
+let worker = null, seq = 0;
+const pending = new Map();
+let onProgress = () => {}, onSteps = () => {}, onStage = () => {}, onDl = () => {};
+function startWorker() {
+  const src = $('workerSrc').textContent;
+  const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  worker = w;
+  w.alive = false;
+  w.onmessage = ({ data: m }) => {
+    if (w !== worker) return;
+    w.alive = true;
+    if (m.type === 'hello') return;
+    if (m.type === 'progress') return onProgress(m.data);
+    if (m.type === 'steps') return onSteps(m.data.n);
+    if (m.type === 'stage') return onStage(m.data);
+    if (m.type === 'dl') return onDl(m.data);
+    const p = pending.get(m.id);
+    if (!p) return;
+    pending.delete(m.id);
+    m.error ? p.reject(Object.assign(new Error(m.error), { device: m.device })) : p.resolve(m.result);
+  };
+  w.onerror = e => {
+    e.preventDefault();
+    if (w !== worker) return;
+    const had = pending.size;
+    const err = w.alive
+      ? new Error('The model stopped unexpectedly' + (e.message ? ' (' + e.message + ')' : '') + '. This usually means the browser ran out of memory')
+      : Object.assign(new Error('The background worker could not start' + (e.message ? ' (' + e.message + ')' : '')), { blocked: true });
+    resetWorker(err);
+    if (!had) showErr(err, 'modelErr');
+  };
+}
+function resetWorker(err = new Error('The model was restarted.')) {
+  if (worker) { try { worker.terminate(); } catch {} }
+  worker = null;
+  for (const p of pending.values()) p.reject(err);
+  pending.clear();
+  inflight = null;
+  model.ready = false; model.device = null;
+  encoded.clear();
+  renderModel(model.loading ? null : 'Model not loaded', model.loading ? null : defaultNote());
+}
+function call(type, data = {}, transfer = []) {
+  return new Promise((resolve, reject) => {
+    try { if (!worker) startWorker(); }
+    catch (e) { return reject(Object.assign(new Error(e.message), { blocked: true })); }
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    worker.postMessage({ id, type, data }, transfer);
+  });
+}
+function track(p) {
+  inflight = p;
+  p.then(() => { if (inflight === p) inflight = null; }, () => { if (inflight === p) inflight = null; });
+  return p;
+}
+
+/* ---------- model loading ---------- */
+deviceSel.value = pref('device', 'auto');
+function defaultNote() {
+  if (risky) return 'Needs about 4 GB of free memory and a 1.5 GB download. Most phones and tablets run out of memory and reload the page; a computer with Chrome or Edge works best.';
+  if (!canCache) return 'About 1.5 GB from Hugging Face. This window can’t save it (private or embedded window, or plain http://), so it downloads again each time.';
+  return model.cached ? 'Already downloaded. Starting it takes 1–3 minutes on a processor, less on a graphics card.' : 'One-time download of about 1.5 GB from Hugging Face, then saved in your browser for next time.';
+}
+function renderModel(text, note) {
+  if (text != null) $('modelState').textContent = text;
+  if (note != null) $('modelNote').textContent = note;
+  $('modelDot').className = 'dot' + (model.loading ? ' busy' : model.ready ? ' on' : '');
+  const sw = model.ready && deviceSel.value !== 'auto' && deviceSel.value !== model.device;
+  const btn = $('loadBtn');
+  btn.textContent = model.warned ? 'Download anyway' : sw ? (deviceSel.value === 'webgpu' ? 'Switch to GPU' : 'Switch to CPU') : model.cached ? 'Load model' : 'Load model (1.5 GB)';
+  btn.hidden = model.ready && !sw;
+  btn.disabled = model.loading || gen.running;
+  deviceSel.disabled = model.loading || gen.running;
+  updateGo();
+}
+
+let loadPromise = null, cancelWait = null;
+function loadModel(confirmed = false) {
+  if (!loadPromise) loadPromise = doLoad(confirmed).finally(() => { loadPromise = null; });
+  return loadPromise;
+}
+async function doLoad(confirmed) {
+  if (gen.running) return false;
+  if (risky && !confirmed && !pref('riskOk', false)) {
+    model.warned = true;
+    renderModel(null, defaultNote());
+    $('modelNote').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return false;
+  }
+  if (risky && confirmed) setPref('riskOk', true);
+  hideErr();
+  model.loading = true; model.ready = false; model.warned = false; model.cancelled = false; encoded.clear();
+  setPref('device', deviceSel.value);
+  const bar = $('loadBar'), fill = bar.firstElementChild;
+  bar.hidden = false; bar.classList.remove('busy'); fill.style.width = '0%';
+  renderModel('Starting…', 'Getting the AI runtime…');
+  announce('Loading the model');
+  const t0 = performance.now();
+  let live = true, phase = 'runtime', phaseT = t0, lastMove = t0, best = 0, bestBytes = 0, loadDev = null, hinted = false, doneN = 0;
+  const setBar = pct => { best = Math.max(best, pct); fill.style.width = Math.min(100, best).toFixed(1) + '%'; };
+  const pre = () => model.gpuFailed && loadDev !== 'webgpu' ? 'Your graphics card couldn’t run the model, so it’s using the processor instead. ' : '';
+  const dlNote = () => pre() + (phase === 'stream' ? 'About 1.5 GB. This browser can’t save it here, so it downloads again each time.' : 'One-time download, saved in this browser for next time. Keep this tab open.');
+  const moved = () => { lastMove = performance.now(); if (hinted) { hinted = false; $('modelNote').textContent = dlNote(); } };
+  const tick = setInterval(() => {
+    if (!live) return;
+    if (phase === 'init') $('modelState').textContent = 'Starting the model… ' + fmt((performance.now() - phaseT) / 1000);
+    else if (!hinted && performance.now() - lastMove > 30000) { hinted = true; $('modelNote').textContent = 'This is taking longer than usual. A slow connection, firewall or blocker may be holding up the download; it keeps trying for a while.'; }
+  }, 1000);
+  onStage = d => {
+    if (!live) return;
+    if (d.device) loadDev = d.device;
+    if (d.stage === 'device') return;
+    phase = d.stage; phaseT = lastMove = performance.now(); hinted = false;
+    if (d.stage === 'check') renderModel('Checking saved files…');
+    else if (d.stage === 'download' || d.stage === 'stream') { bestBytes = 0; renderModel('Downloading…', dlNote()); }
+    else if (d.stage === 'init') {
+      bar.classList.add('busy'); setBar(100);
+      renderModel('Starting the model… 0:00', pre() + (loadDev === 'webgpu'
+        ? 'Setting up the model on your graphics card. This can take a minute; keep this tab open.'
+        : 'Setting up the model. On a processor this takes about 1–3 minutes and the page may look idle; keep this tab open.'));
+    }
+  };
+  onDl = d => {
+    if (!live || !d.total) return;
+    moved(); setBar(d.loaded / d.total * 100);
+    bestBytes = Math.max(bestBytes, d.loaded);
+    $('modelState').textContent = 'Downloading ' + mb(bestBytes) + ' of ' + mb(d.total);
+  };
+  onProgress = p => {   // only used when the browser can't save files (they stream straight into the model)
+    if (!live || phase === 'init') return;
+    if (p.done) { if (++doneN >= 4) onStage({ stage: 'init' }); return; }
+    if (!p.total || p.total < 1e8) return;
+    if (p.loaded >= p.total * 0.995) return onStage({ stage: 'init' });
+    moved(); setBar(p.progress);
+    bestBytes = Math.max(bestBytes, p.loaded);
+    $('modelState').textContent = 'Downloading ' + mb(bestBytes) + ' of ' + mb(p.total);
+  };
+  const auto = deviceSel.value === 'auto';
+  let want = auto && model.gpuFailed ? 'wasm' : deviceSel.value;
+  try {
+    let r;
+    try { r = await call('load', { want }); }
+    catch (e) {
+      const dev0 = e.device || loadDev || want;
+      if (dev0 === 'webgpu') model.gpuTried = true;
+      // In Auto mode, a graphics-card failure (driver, memory, missing feature, crash) falls back to the CPU.
+      // A network problem would hit the CPU path too, so that is reported instead.
+      if (model.cancelled || !(auto && dev0 === 'webgpu' && !e.blocked) || NET_ERR.test(e.message)) throw e;
+      model.gpuFailed = short(e.message);
+      console.warn('Graphics card failed, switching to CPU:', e.message);
+      resetWorker();
+      want = 'wasm';
+      best = 0; bestBytes = 0; loadDev = 'wasm'; fill.style.width = '0%'; bar.classList.remove('busy');
+      renderModel('Graphics card failed, switching to CPU…', 'Your graphics card couldn’t run the model, so it will run on the processor instead (slower).');
+      r = await call('load', { want });
+    }
+    live = false;
+    model.ready = true; model.device = r.device;
+    bar.classList.remove('busy'); fill.style.width = '100%';
+    setTimeout(() => { bar.hidden = true; }, 600);
+    const secs = Math.round((performance.now() - t0) / 1000);
+    const note = r.device === 'webgpu'
+      ? `Running on your graphics card (WebGPU). Loaded in ${secs} s.`
+      : (model.gpuFailed ? 'Your graphics card couldn’t run the model, so it’s on the processor instead. ' : '') + `Running on your processor${self.crossOriginIsolated ? '' : ' (one core)'}, which is slow: expect a few minutes per sentence.${model.gpuFailed || model.gpuTried ? '' : ' Chrome or Edge with WebGPU is much faster.'} Loaded in ${secs} s.`;
+    model.loading = false;
+    renderModel(r.device === 'webgpu' ? 'Ready on your GPU' : 'Ready on your CPU', note);
+    announce('Model ready');
+    try { navigator.storage?.persist?.().catch(() => {}); } catch {}
+  } catch (e) {
+    live = false;
+    resetWorker();   // a failed load can leave the worker unusable; start fresh next time
+    bar.hidden = true;
+    if (model.cancelled) {
+      model.loading = false;
+      renderModel('Model not loaded', defaultNote());
+    } else {
+      $('modelState').textContent = 'Checking what went wrong…';
+      $('modelNote').textContent = 'Checking your connection…';
+      const dev1 = e.device || loadDev || want;
+      if (dev1 === 'webgpu') model.gpuTried = true;
+      const msg = await Promise.race([diagnose(e, dev1), new Promise(r => { cancelWait = () => r(null); })]);
+      cancelWait = null;
+      model.loading = false;
+      renderModel('Model not loaded', defaultNote());
+      if (msg != null && !model.cancelled) showErr(new Error(msg), 'modelErr', (e.device ? '[' + e.device + '] ' : '') + String((e && e.message) || e) + (model.gpuFailed ? '\n[webgpu, earlier] ' + model.gpuFailed : '') + '\n' + UA);
+      if (msg != null && !model.cancelled) announce('The model failed to load');
+    }
+  } finally {
+    live = false;
+    clearInterval(tick);
+    onProgress = onStage = onDl = () => {};
+    bar.classList.remove('busy');
+    model.loading = false;
+    renderModel();
+    checkCache();
+  }
+  return model.ready;
+}
+// Error messages that mean the network, not the graphics card or the browser, is the problem.
+const NET_ERR = /Failed to fetch|NetworkError|network error|net::ERR_|\bERR_(?:CONNECTION|NAME|INTERNET|TIMED|NETWORK|SSL|CERT|PROXY|TUNNEL|ADDRESS|EMPTY|HTTP2|QUIC)|(?:^|\()Load failed\)?$|connection (?:reset|refused|closed|failed|aborted)|network connection was lost|kept failing|HTTP \d|request timed out|while trying to load file|access to file|Could not locate file|Could not download|dynamically imported module|Importing a module script failed|Error in (?:body|input) stream|fetching of the wasm/i;
+async function reach(url) {
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ac && setTimeout(() => ac.abort(), 8000);
+  try { const r = await fetch(url, { cache: 'no-store', signal: ac?.signal }); return r.ok; } catch { return false; } finally { clearTimeout(timer); }
+}
+async function diagnose(e, dev) {
+  const msg = String((e && e.message) || e);
+  if (e && e.blocked) return framed ? PREVIEW_MSG : 'This browser wouldn’t let the page start its background worker. Open the file directly in Chrome or Edge.';
+  const netLike = NET_ERR.test(msg);
+  if (!netLike && /bad_alloc|out of memory|Maximum memory|allocation failed|Aborted\(|Array buffer allocation|could not allocate|stopped unexpectedly/i.test(msg))
+    return 'Your browser ran out of memory loading the model. It needs about 4 GB free: close other tabs and apps and try again' + (dev === 'webgpu' ? ', or choose “CPU (slower)” in the menu.' : ', or use a computer with more memory.');
+  // With the model saved, only a network-looking error is worth blaming on the connection.
+  const [cdn1, cdn2, hf] = netLike || !model.cached ? await Promise.all([reach(CDN_PROBE), reach(CDN_PROBE2), reach(HF_PROBE)]) : [true, true, true];
+  const cdn = cdn1 || cdn2;
+  if (!cdn || !hf) {
+    if (framed) return PREVIEW_MSG;
+    const who = !cdn && !hf ? 'cdn.jsdelivr.net, unpkg.com or huggingface.co' : !cdn ? 'cdn.jsdelivr.net or unpkg.com, where the AI runtime comes from' : 'huggingface.co, where the model comes from';
+    return `Your browser couldn’t reach ${who}. Check that you’re online. A firewall, school or work network, VPN, ad blocker or privacy extension may be blocking it: try another network, or turn the blocker off for this page, then press Load model again.`;
+  }
+  if (!isSecureContext) return 'This page was opened over plain http://, where browsers turn off the features it needs. Open it as a local file, from http://localhost, or from an https:// address.';
+  if (netLike)
+    return 'The download was interrupted. Press Load model to try again; files that finished downloading are kept.' + (framed ? ' ' + PREVIEW_MSG : '');
+  if (dev === 'webgpu') return 'Loading on your graphics card failed. Choose “CPU (slower)” in the menu and press Load model again.';
+  return 'Couldn’t load the model. Press Load model to try again. If it keeps failing, try another browser, and see the technical details below.';
+}
+$('loadBtn').onclick = () => { loadModel(model.warned); };
+deviceSel.onchange = () => { setPref('device', deviceSel.value); renderModel(); checkCache(); };
+
+async function cacheEntries() {
+  let cs = null; try { cs = self.caches; } catch {}
+  if (!cs) return [];
+  try {
+    const c = await cs.open('transformers-cache');
+    return (await c.keys()).filter(k => k.url.includes('chatterbox-ONNX') || k.url.includes('/onnxruntime-web@'));
+  } catch { return []; }
+}
+const missingParts = (ks, lm) => ['embed_tokens', 'speech_encoder', 'language_model_' + lm, 'conditional_decoder']
+  .filter(n => !['.onnx', '.onnx_data'].every(x => ks.some(k => k.url.endsWith('/onnx/' + n + x))));
+async function checkCache() {
+  const ks = await cacheEntries();
+  const useGpu = gpuOk && deviceSel.value !== 'wasm' && !(deviceSel.value === 'auto' && model.gpuFailed);
+  const lm = useGpu && gpuF16 ? 'q4f16' : 'q4';
+  const has = !missingParts(ks, lm).length;
+  model.cached = has;
+  $('cacheRow').hidden = !ks.length;
+  $('cacheInfo').textContent = has ? 'Model files are saved in this browser.' : ks.length ? 'Some model files are saved in this browser.' : '';
+  if (!model.ready && !model.loading) renderModel(null, model.warned ? null : defaultNote());
+}
+$('clearCache').onclick = async () => {
+  const ks = await cacheEntries();
+  try { const c = await caches.open('transformers-cache'); await Promise.all(ks.map(k => c.delete(k))); } catch {}
+  $('cacheInfo').textContent = 'Deleted. The model will download again next time you load it.';
+  setTimeout(checkCache, 2500);
+};
+
+/* ---------- audio helpers ---------- */
+async function decodeToMono(arrayBuffer) {
+  const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const ctx = new AC(1, 1, SR);
+  const buf = await new Promise((res, rej) => {
+    const p = ctx.decodeAudioData(arrayBuffer, res, rej);
+    if (p && p.then) p.then(res, rej);
+  });
+  if (buf.sampleRate === SR) {
+    const out = new Float32Array(buf.length);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) out[i] += d[i] / buf.numberOfChannels; }
+    return out;
+  }
+  // Some browsers decode at the file's own rate; resample by rendering.
+  const n = Math.ceil(buf.duration * SR);
+  const off = new AC(1, n, SR);
+  const s = off.createBufferSource(); s.buffer = buf; s.connect(off.destination); s.start();
+  return (await off.startRendering()).getChannelData(0).slice();
+}
+function frameRms(x, frame) {
+  const n = Math.floor(x.length / frame), out = new Float32Array(n);
+  for (let f = 0; f < n; f++) { let s = 0; for (let i = f * frame; i < (f + 1) * frame; i++) s += x[i] * x[i]; out[f] = Math.sqrt(s / frame); }
+  return out;
+}
+function peakOf(x) { let p = 0; for (let i = 0; i < x.length; i++) { const a = Math.abs(x[i]); if (a > p) p = a; } return p; }
+function trimSilence(x, pad = 0.12) {
+  const frame = Math.round(SR * 0.02), r = frameRms(x, frame);
+  if (!r.length) return x;
+  const sorted = Array.from(r).sort((a, b) => a - b);
+  const floor = sorted[Math.floor(sorted.length * 0.1)], loud = sorted[Math.floor(sorted.length * 0.95)];
+  const th = Math.max(floor * 2.5, loud * 0.06, 0.003);
+  let a = 0, b = r.length - 1;
+  while (a < r.length && r[a] < th) a++;
+  while (b > a && r[b] < th) b--;
+  if (a >= b) return x;
+  const p = Math.round(pad * SR);
+  return x.slice(Math.max(0, a * frame - p), Math.min(x.length, (b + 1) * frame + p));
+}
+function analyse(x) {
+  const hints = [];
+  const dur = x.length / SR;
+  let clip = 0; for (let i = 0; i < x.length; i++) if (Math.abs(x[i]) > 0.985) clip++;
+  const peak = peakOf(x);
+  const r = Array.from(frameRms(x, Math.round(SR * 0.02))).sort((a, b) => a - b);
+  const snr = r.length ? r[Math.floor(r.length * 0.9)] / Math.max(1e-5, r[Math.floor(r.length * 0.1)]) : 99;
+  if (dur < 3) hints.push(['Short sample. 5–10 seconds gives a much closer match.', 0]);
+  if (clip / x.length > 0.001) hints.push(['Some of it is distorted from being too loud. Move back from the mic or lower the input volume.', 0]);
+  if (peak < 0.05) hints.push(['Very quiet recording. It will be boosted, but noise gets boosted too.', 0]);
+  if (snr < 6 && dur > 2) hints.push(['Background noise is fairly loud compared with the voice. A quieter room will sound better.', 0]);
+  if (!hints.length) hints.push(['Sample sounds clean.', 1]);
+  return hints;
+}
+function normalise(x) {
+  const p = peakOf(x);
+  if (!p) return x;
+  const g = Math.min(10, 0.9 / p);
+  const out = new Float32Array(x.length);
+  for (let i = 0; i < x.length; i++) out[i] = x[i] * g;
+  return out;
+}
+function encodeWav(x) {
+  const buf = new ArrayBuffer(44 + x.length * 2), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, SR, true); v.setUint32(28, SR * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, x.length * 2, true);
+  for (let i = 0, o = 44; i < x.length; i++, o += 2) { const s = Math.max(-1, Math.min(1, x[i])); v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+function concat(parts) {
+  const n = parts.reduce((a, p) => a + p.length, 0), out = new Float32Array(n);
+  let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+function tidyChunk(x) {
+  // Trim near-silence at both ends of a generated part and fade the edges to avoid clicks.
+  const frame = Math.round(SR * 0.01), r = frameRms(x, frame), p = peakOf(x);
+  const th = Math.max(0.004, p * 0.02);
+  let a = 0, b = r.length - 1;
+  while (a < r.length && r[a] < th) a++;
+  while (b > a && r[b] < th) b--;
+  if (a >= b) return x;
+  const y = x.slice(Math.max(0, (a - 3) * frame), Math.min(x.length, (b + 8) * frame));
+  const f = Math.min(Math.round(SR * 0.008), y.length >> 2);
+  for (let i = 0; i < f; i++) { const g = i / f; y[i] *= g; y[y.length - 1 - i] *= g; }
+  return y;
+}
+let actx = null;
+function audioCtx() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!actx) actx = new AC({ sampleRate: SR });
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function toBuffer(x) { const ctx = audioCtx(); const b = ctx.createBuffer(1, x.length, SR); b.getChannelData(0).set(x); return b; }
+function stopLive() {
+  for (const s of liveSources) { try { s.stop(); } catch {} }
+  liveSources = [];
+  clearTimeout(liveTimer);
+  if (!gen.running) { $('stopBtn').hidden = true; $('stopBtn').textContent = 'Stop'; }
+}
+
+/* ---------- waveform drawing ---------- */
+const stage = $('stage'), canvas = $('wave'), g = canvas.getContext('2d');
+function sizeCanvas() {
+  const dpr = window.devicePixelRatio || 1, w = stage.clientWidth, h = stage.clientHeight;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return [w, h];
+}
+function clearCanvas() { const [w, h] = sizeCanvas(); g.clearRect(0, 0, w, h); }
+function drawClip() {
+  const [w, h] = sizeCanvas();
+  g.clearRect(0, 0, w, h);
+  if (!ref.raw) return;
+  const dur = ref.raw.length / SR, mid = h / 2;
+  const s0 = ref.start, s1 = Math.min(dur, ref.start + MAX_REF);
+  const ax = s0 / dur * w, bx = s1 / dur * w;
+  if (dur > MAX_REF) { g.fillStyle = 'rgba(229,55,43,.16)'; g.fillRect(ax, 0, bx - ax, h); g.fillStyle = '#e5372b'; g.fillRect(ax, 0, 2, h); g.fillRect(bx - 2, 0, 2, h); }
+  const P = ref.peaks, bars = Math.max(40, Math.floor(w / 3));
+  for (let b = 0; b < bars; b++) {
+    const i0 = Math.floor(b / bars * P.length), i1 = Math.max(i0 + 1, Math.floor((b + 1) / bars * P.length));
+    let m = 0; for (let i = i0; i < i1; i++) if (P[i] > m) m = P[i];
+    const t = (b + 0.5) / bars * dur, inSel = t >= s0 && t <= s1;
+    const bh = Math.max(1.5, (m / ref.peakMax) * (h * 0.42));
+    g.fillStyle = inSel ? '#f1f1f3' : '#4a4c55';
+    g.fillRect(b * (w / bars), mid - bh, Math.max(1, w / bars - 1), bh * 2);
+  }
+  if (ref.playhead != null) { g.fillStyle = '#e5372b'; g.fillRect(ref.playhead / dur * w, 0, 2, h); }
+}
+const stageObserver = new ResizeObserver(() => { if (rec.active) drawLive(); else if (ref.raw) drawClip(); else clearCanvas(); });
+stageObserver.observe(stage);
+
+/* ---------- reference voice ---------- */
+function refSelection() {
+  if (!ref.raw) return null;
+  const a = Math.round(ref.start * SR), b = Math.min(ref.raw.length, a + MAX_REF * SR);
+  return normalise(ref.raw.slice(a, b));
+}
+function syncRefUI() {
+  const has = !!ref.raw && !rec.active;
+  stage.classList.toggle('has', has);
+  stage.classList.toggle('pick', has && ref.raw.length / SR > MAX_REF);
+  $('stageEmpty').hidden = has || rec.active;
+  $('clipTools').hidden = !has;
+  $('readPrompt').hidden = has;
+  if (has) drawClip(); else if (!rec.active) clearCanvas();
+  renderVoices();
+  updateGo();
+}
+function setRef(pcm, { name = '', savedId = null, consent = false } = {}) {
+  stopRefPlay();
+  const trimmed = trimSilence(pcm);
+  if (trimmed.length < SR) {
+    showErr(new Error('That sample has less than a second of speech. Record or upload at least 3 seconds, ideally 5–10.'), 'voiceErr');
+    syncRefUI();
+    return;
+  }
+  hideErr('voiceErr');
+  const BINS = 4096, per = Math.ceil(trimmed.length / BINS), peaks = new Float32Array(BINS);
+  let pm = 0;
+  for (let b = 0; b < BINS; b++) { let m = 0; const e = Math.min(trimmed.length, (b + 1) * per); for (let i = b * per; i < e; i++) { const a = Math.abs(trimmed[i]); if (a > m) m = a; } peaks[b] = m; if (m > pm) pm = m; }
+  Object.assign(ref, { raw: trimmed, peaks, peakMax: pm || 1, start: 0, name, savedId, key: ++keyCounter, playhead: null });
+  $('consent').checked = !!consent;
+  const dur = trimmed.length / SR, over = dur > MAX_REF;
+  $('startWrap').hidden = !over;
+  $('refStart').max = over ? (dur - MAX_REF).toFixed(1) : 0;
+  $('refStart').value = 0;
+  $('refStartOut').textContent = '0.0 s';
+  $('voiceName').value = name;
+  updateClipInfo();
+  $('hints').innerHTML = analyse(trimmed.slice(0, MAX_REF * SR)).map(([t, ok]) => `<span class="hint${ok ? ' good' : ''}">${esc(t)}</span>`).join('');
+  syncRefUI();
+}
+function updateClipInfo() {
+  if (!ref.raw) return;
+  const dur = ref.raw.length / SR;
+  $('clipInfo').textContent = (ref.name ? ref.name + ' · ' : '') + dur.toFixed(1) + ' s of speech' + (dur > MAX_REF ? ', using ' + ref.start.toFixed(1) + '–' + (ref.start + MAX_REF).toFixed(1) + ' s' : '');
+}
+function clearRef() {
+  stopRefPlay();
+  Object.assign(ref, { raw: null, peaks: null, savedId: null, name: '', key: ++keyCounter });
+  $('consent').checked = false;
+  syncRefUI();
+}
+$('clearRef').onclick = clearRef;
+function setStart(s) {
+  const dur = ref.raw.length / SR;
+  ref.start = Math.round(Math.max(0, Math.min(dur - MAX_REF, s)) * 10) / 10;
+  ref.key = ++keyCounter;
+  $('refStart').value = ref.start; $('refStartOut').textContent = ref.start.toFixed(1) + ' s';
+  updateClipInfo(); drawClip();
+}
+$('refStart').oninput = e => setStart(+e.target.value);
+stage.addEventListener('click', e => {
+  if (rec.active) return;
+  if (!ref.raw) return $('file').click();
+  const dur = ref.raw.length / SR;
+  if (dur <= MAX_REF) return;
+  setStart((e.offsetX / stage.clientWidth) * dur - MAX_REF / 2);
+});
+
+let refSrc = null, refRaf = 0;
+function stopRefPlay() { if (refSrc) { try { refSrc.stop(); } catch {} refSrc = null; } cancelAnimationFrame(refRaf); ref.playhead = null; $('playRef').textContent = 'Play'; if (ref.raw && !rec.active) drawClip(); }
+$('playRef').onclick = () => {
+  if (refSrc) return stopRefPlay();
+  const sel = refSelection(); if (!sel) return;
+  stopLive();
+  const ctx = audioCtx(), src = ctx.createBufferSource();
+  src.buffer = toBuffer(sel); src.connect(ctx.destination);
+  const t0 = ctx.currentTime; src.start();
+  refSrc = src; $('playRef').textContent = 'Stop';
+  src.onended = () => { if (refSrc === src) stopRefPlay(); };
+  const tick = () => { ref.playhead = ref.start + (ctx.currentTime - t0); drawClip(); if (refSrc === src) refRaf = requestAnimationFrame(tick); };
+  tick();
+};
+
+/* ---------- upload & drag-drop ---------- */
+async function takeFile(f) {
+  if (!f || rec.active) return;
+  try {
+    const pcm = await decodeToMono(await f.arrayBuffer());
+    setRef(pcm, { name: f.name.replace(/\.[^.]+$/, '').slice(0, 40) });
+  } catch {
+    showErr(new Error('Couldn’t read that file as audio. Try a WAV, MP3, M4A, OGG or WebM file.'), 'voiceErr');
+  }
+}
+$('upBtn').onclick = () => $('file').click();
+$('file').onchange = e => { takeFile(e.target.files[0]); e.target.value = ''; };
+const isFileDrag = e => !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+['dragenter', 'dragover'].forEach(t => stage.addEventListener(t, e => { if (!isFileDrag(e)) return; e.preventDefault(); stage.classList.add('drag'); }));
+['dragleave', 'drop'].forEach(t => stage.addEventListener(t, e => { if (!isFileDrag(e)) return; e.preventDefault(); stage.classList.remove('drag'); }));
+stage.addEventListener('drop', e => { if (isFileDrag(e)) takeFile(e.dataTransfer.files[0]); });
+document.addEventListener('dragover', e => { if (isFileDrag(e)) e.preventDefault(); });
+document.addEventListener('drop', e => { if (!isFileDrag(e)) return; e.preventDefault(); if (!stage.contains(e.target)) takeFile(e.dataTransfer.files[0]); });
+
+/* ---------- recording ---------- */
+async function startRec() {
+  if (rec.starting || rec.active) return;
+  hideErr('voiceErr');
+  if (!navigator.mediaDevices?.getUserMedia) return showErr(new Error(isSecureContext ? 'This browser can’t record here. Upload a recording instead.' : 'Recording needs the page to be opened as a local file, from http://localhost or from https://. Upload a recording instead.'), 'voiceErr');
+  rec.starting = true; $('recBtn').disabled = true;
+  try {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (e) {
+      const why = framed && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'This preview window doesn’t allow the microphone. Upload a recording, or save the file and open it directly in Chrome or Edge.'
+        : e.name === 'NotAllowedError' ? 'Microphone access was blocked. Allow it from the address bar (or your system settings), or upload a recording instead.'
+        : e.name === 'NotFoundError' ? 'No microphone was found. Plug one in, or upload a recording instead.'
+        : e.name === 'NotReadableError' ? 'The microphone is busy or unavailable (another app may be using it). Close that app, or upload a recording instead.'
+        : 'Couldn’t start the microphone: ' + e.message;
+      return showErr(new Error(why), 'voiceErr');
+    }
+    let mr = null;
+    try { mr = new MediaRecorder(stream); }
+    catch {
+      const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported?.(t));
+      try { mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); } catch {}
+    }
+    if (!mr) { stream.getTracks().forEach(t => t.stop()); return showErr(new Error('Recording isn’t supported in this browser. Upload a recording instead.'), 'voiceErr'); }
+    stopRefPlay(); stopLive();
+    const chunks = [];
+    mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    mr.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      try { setRef(await decodeToMono(await new Blob(chunks, { type: mr.mimeType || 'audio/webm' }).arrayBuffer())); }
+      catch { showErr(new Error('Couldn’t decode the recording. Try again, or upload a file.'), 'voiceErr'); syncRefUI(); }
+    };
+    // The level meter uses its own context at the mic's native rate (Firefox can't mix rates here).
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const mctx = new AC(), an = mctx.createAnalyser();
+    an.fftSize = 1024; mctx.createMediaStreamSource(stream).connect(an);
+    Object.assign(rec, { active: true, stream, mr, mctx, t0: performance.now(), levels: [] });
+    mr.start(250);
+    $('recBtn').classList.add('recording'); $('recBtn').querySelector('span').textContent = 'Stop recording';
+    stage.classList.add('live');
+    syncRefUI();
+    const buf = new Float32Array(an.fftSize);
+    const loop = () => {
+      if (!rec.active) return;
+      an.getFloatTimeDomainData(buf);
+      rec.levels.push(peakOf(buf));
+      const el = (performance.now() - rec.t0) / 1000;
+      $('timer').textContent = fmt(el) + ' / ' + fmt(MAX_REC);
+      drawLive();
+      if (el >= MAX_REC) return stopRec();
+      rec.raf = requestAnimationFrame(loop);
+    };
+    loop();
+  } finally {
+    rec.starting = false; $('recBtn').disabled = false;
+  }
+}
+function drawLive() {
+  const [w, h] = sizeCanvas(); g.clearRect(0, 0, w, h);
+  const bw = 4, n = Math.floor(w / bw), lv = rec.levels.slice(-n), mid = h / 2;
+  lv.forEach((v, i) => { const bh = Math.max(1.5, Math.min(1, v * 1.6) * h * 0.42); g.fillStyle = v > 0.97 ? '#ffb020' : '#e5372b'; g.fillRect(w - (lv.length - i) * bw, mid - bh, bw - 1, bh * 2); });
+}
+function stopRec() {
+  if (!rec.active) return;
+  rec.active = false; cancelAnimationFrame(rec.raf);
+  try { rec.mctx?.close(); } catch {}
+  try { rec.mr.state !== 'inactive' && rec.mr.stop(); } catch {}
+  $('recBtn').classList.remove('recording'); $('recBtn').querySelector('span').textContent = 'Record';
+  stage.classList.remove('live');
+  syncRefUI();
+}
+$('recBtn').onclick = () => rec.active ? stopRec() : startRec();
+
+/* ---------- saved voices (IndexedDB) ---------- */
+const db = (() => {
+  let p = null;
+  const open = () => p ??= new Promise((res, rej) => {
+    if (!window.indexedDB) return rej(new Error('no idb'));
+    const r = indexedDB.open('voice-cloner', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('voices', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const tx = async (mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction('voices', mode), s = t.objectStore('voices'); const q = fn(s); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); }); };
+  return { all: () => tx('readonly', s => s.getAll()), put: v => tx('readwrite', s => s.put(v)), del: id => tx('readwrite', s => s.delete(id)) };
+})();
+async function loadVoices() { try { saved = (await db.all()) || []; saved.sort((a, b) => a.created - b.created); } catch { saved = []; } renderVoices(); }
+function renderVoices() {
+  $('voiceList').innerHTML = saved.map(v => `<span class="chip${ref.savedId === v.id ? ' active' : ''}"><button type="button" data-use="${esc(v.id)}">${esc(v.name)}</button><button type="button" class="x" data-del="${esc(v.id)}" aria-label="Delete saved voice ${esc(v.name)}">×</button></span>`).join('');
+}
+$('voiceList').onclick = async e => {
+  if (rec.active) return;
+  const use = e.target.closest('[data-use]'), del = e.target.closest('[data-del]');
+  if (use) { const v = saved.find(s => s.id === use.dataset.use); if (v) setRef(new Float32Array(v.pcm), { name: v.name, savedId: v.id, consent: !!v.consent }); }
+  if (del) { const id = del.dataset.del; try { await db.del(id); } catch {} if (ref.savedId === id) ref.savedId = null; await loadVoices(); }
+};
+$('saveVoice').onclick = async () => {
+  const sel = refSelection(); if (!sel) return;
+  const name = $('voiceName').value.trim() || 'Voice ' + (saved.length + 1);
+  const id = ref.savedId && saved.some(s => s.id === ref.savedId && s.name === name) ? ref.savedId : 'v' + Date.now().toString(36);
+  try {
+    await db.put({ id, name, created: Date.now(), consent: $('consent').checked, pcm: sel.buffer.slice(0) });
+    ref.savedId = id; ref.name = name; updateClipInfo();
+    $('saveVoice').textContent = 'Saved';
+    setTimeout(() => { $('saveVoice').textContent = 'Save voice'; }, 1500);
+    await loadVoices();
+  } catch { showErr(new Error('Couldn’t save in this browser (storage may be turned off, for example in a private window).'), 'voiceErr'); }
+};
+
+/* ---------- text handling ---------- */
+const ABBR = new Set('mr mrs ms dr prof sr jr st ave gen gov sgt capt lt col maj etc vs vol dept est approx inc ltd co fig mt'.split(' '));
+const CLOSER = /["'”’»)\]]/;
+function punc(t, cap) {
+  // Mirrors Chatterbox's own text normalisation (punc_norm).
+  t = t.replace(/\s+/g, ' ').trim();
+  if (!t) return t;
+  t = t.replace(/\.\.\.|…/g, ', ').replace(/:/g, ',').replace(/ - /g, ', ').replace(/;/g, ', ')
+       .replace(/[—–]/g, '-').replace(/ ,/g, ',').replace(/[“”„«»]/g, '"').replace(/[‘’‚]/g, "'").replace(/\s+/g, ' ').trim();
+  if (cap) t = t[0].toUpperCase() + t.slice(1);
+  if (!/[.!?,\-]["')\]]*$/.test(t)) t += '.';
+  return t;
+}
+const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const TENS = ',,twenty,thirty,forty,fifty,sixty,seventy,eighty,ninety'.split(',');
+function words(n) {
+  if (n < 20) return ONES[n];
+  if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : '');
+  if (n < 1000) return ONES[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' ' + words(n % 100) : '');
+  for (const [v, w] of [[1e12, 'trillion'], [1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand']])
+    if (n >= v) return words(Math.floor(n / v)) + ' ' + w + (n % v ? ' ' + words(n % v) : '');
+  return String(n);
+}
+const ORD = { one: 'first', two: 'second', three: 'third', five: 'fifth', eight: 'eighth', nine: 'ninth', twelve: 'twelfth' };
+const ordinal = n => words(n).replace(/[a-z]+$/, m => ORD[m] || (m.endsWith('y') ? m.slice(0, -1) + 'ieth' : m + 'th'));
+const digitsOut = s => s.split('').map(d => ONES[+d]).join(' ');
+const year = n => n >= 2000 && n < 2010 ? words(n) : n % 100 === 0 ? words(n / 100) + ' hundred' : words(Math.floor(n / 100)) + ' ' + (n % 100 < 10 ? 'oh ' + ONES[n % 100] : words(n % 100));
+const num = s => { const d = s.replace(/,/g, ''); return /,/.test(s) && d.length <= 15 ? words(+d) : (d.length > 1 && d[0] === '0') || d.length > 12 ? digitsOut(d) : words(+d); };
+const SCALE = { k: 'thousand', m: 'million', mn: 'million', b: 'billion', bn: 'billion', thousand: 'thousand', million: 'million', billion: 'billion', trillion: 'trillion' };
+const NUMRX = '\\d{1,3}(?:,\\d{3})+|\\d+';
+const ampm = (ap, dot, rest) => ap ? ' ' + ap.toUpperCase() + ' M' + (dot && /^\s*([A-Z"'“‘(]|$)/.test(rest) ? '.' : '') : '';
+const MONTHS = 'January February March April May June July August September October November December'.split(' ');
+const MONEY = { '$': ['dollar', 'cent'], '£': ['pound', 'penny'], '€': ['euro', 'cent'] };
+function spellNumbers(t) {
+  return t
+    .replace(/\b(1[1-9]\d\d|20\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/g, (m, y, mo, d) => MONTHS[+mo - 1] + ' ' + ordinal(+d) + ', ' + year(+y))
+    .replace(/(?:\((\d{3})\)\s?|\b(\d{3})[-. ])(\d{3})[-. ](\d{4})\b/g, (m, p, a, b, c) => [p || a, b, c].map(digitsOut).join(', '))
+    .replace(/\b(?:([vV])(\d+(?:\.\d+)+)|(\d+(?:\.\d+){2,}))\b/g, (m, v, x1, x2, off, str) => (v && !/version\s*$/i.test(str.slice(0, off)) ? 'version ' : '') + (x1 || x2).split('.').map(num).join(' point '))
+    .replace(/\b(US|A|AU|C|CA|NZ|HK|S)\$(?=\s?\d)/g, '$')
+    .replace(/([$£€])\s?(\d[\d,]*(?:\.\d+)?)(\s?(?:thousand|million|billion|trillion)|bn|mn|[kmb])\b/gi, (m, c, a, sc) => { const [i, f] = a.split('.'); return num(i) + (f ? ' point ' + digitsOut(f) : '') + ' ' + SCALE[sc.trim().toLowerCase()] + ' ' + MONEY[c][0] + 's'; })
+    .replace(/([$£€])\s?(\d[\d,]*)(?:\.(\d{1,2}))?\b/g, (m, c, a, b) => {
+      const u = MONEY[c], n = +a.replace(/,/g, '');
+      let out = num(a) + ' ' + u[0] + (n === 1 ? '' : 's');
+      const cn = b ? +(b.length === 1 ? b + '0' : b) : 0;
+      if (cn) out += ' and ' + words(cn) + ' ' + (c === '£' ? (cn === 1 ? 'penny' : 'pence') : u[1] + (cn === 1 ? '' : 's'));
+      return out;
+    })
+    .replace(/\b(\d{1,2}):(\d{2})(?!\d)(?:\s?([ap])\.?m\b(\.?))?/gi, (m, h, mm, ap, dot, off, str) => words(+h) + (+mm === 0 ? (ap ? '' : " o'clock") : +mm < 10 ? ' oh ' + ONES[+mm] : ' ' + words(+mm)) + ampm(ap, dot, str.slice(off + m.length)))
+    .replace(/\b(\d{1,2})\s?([ap])\.?m\b(\.?)/gi, (m, h, ap, dot, off, str) => words(+h) + ampm(ap, dot, str.slice(off + m.length)))
+    .replace(/\b(\d[\d,]*)(st|nd|rd|th)\b/gi, (m, a) => ordinal(+a.replace(/,/g, '')))
+    .replace(new RegExp('(' + NUMRX + ')(?:\\.(\\d+))?\\s?%', 'g'), (m, i, f) => num(i) + (f ? ' point ' + digitsOut(f) : '') + ' percent')
+    .replace(new RegExp('\\b(' + NUMRX + ')\\.(\\d+)\\b', 'g'), (m, i, f) => num(i) + ' point ' + digitsOut(f))
+    .replace(/\b(1[1-9]\d0|20\d0)s\b/g, (m, y) => year(+y).replace(/y$/, 'ie') + 's')
+    .replace(/\b(1[1-9]\d\d|20\d\d)\s?[-–]\s?(1[1-9]\d\d|20\d\d|\d\d)\b(?![-–\/.:]?\d)/g, (m, a, b) => { let e = +(b.length === 2 ? a.slice(0, 2) + b : b); if (b.length === 2 && e < +a && +a % 100 >= 90) e += 100; return e > +a ? year(+a) + ' to ' + year(e) : m; })
+    .replace(/\b(1[1-9]\d\d|20\d\d)\b(?![,.]?\d)/g, (m, y) => year(+y))
+    .replace(/\b\d{1,3}(?:,\d{3})+\b|\b\d+\b/g, m => num(m));
+}
+function sentences(p) {
+  const out = []; let cur = '';
+  for (let i = 0; i < p.length; i++) {
+    cur += p[i];
+    if ('.!?'.includes(p[i]) && (i === p.length - 1 || /\s/.test(p[i + 1]) || CLOSER.test(p[i + 1]))) {
+      while (i + 1 < p.length && CLOSER.test(p[i + 1])) cur += p[++i];
+      const w = cur.match(/(\S+)\.$/);
+      if (w) {
+        const word = w[1].toLowerCase();
+        const abbr = word === 'no' ? /^\s*\d/.test(p.slice(i + 1)) : ABBR.has(word) || /^([A-Za-z]\.)*[A-Za-z]$/.test(w[1]) && w[1].length <= 4 && /[A-Z]/.test(w[1][0]);
+        if (abbr) continue;
+      }
+      out.push(cur.trim()); cur = '';
+    }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+function splitLong(s, max) {
+  // Returns fragments of one sentence, each no longer than max, cut at clause marks or words.
+  if (s.length <= max) return [s];
+  const parts = s.replace(/([,;:—–])\s+/g, '$1\n').split('\n'), out = []; let cur = '';
+  const push = () => { if (cur.trim()) out.push(cur.trim()); cur = ''; };
+  for (const part of parts) {
+    if (part.length > max) {
+      push();
+      for (const w of part.split(/\s+/)) { if (cur && (cur + ' ' + w).length > max) push(); cur = cur ? cur + ' ' + w : w; }
+    } else if (cur && (cur + ' ' + part).length > max) { push(); cur = part; }
+    else cur = cur ? cur + ' ' + part : part;
+  }
+  push();
+  return out;
+}
+function chunkText(text, max) {
+  // Packs whole sentences into parts of up to `max` characters; splits only over-long sentences.
+  const chunks = [];
+  const paras = text.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
+  paras.forEach((para, pi) => {
+    const pieces = [];
+    for (const s of sentences(para.replace(/\s+/g, ' '))) {
+      const frags = splitLong(s, max);
+      frags.forEach((f, i) => pieces.push({ t: f, start: i === 0, end: i === frags.length - 1 }));
+    }
+    let cur = null;
+    const flush = paraEnd => {
+      if (!cur) return;
+      let t = cur.t;
+      if (!cur.end && !/[.!?,\-;:—–]["'”’)\]]*$/.test(t)) t += ',';
+      chunks.push({ text: punc(spellNumbers(t), cur.start), raw: cur.t, paraEnd: paraEnd && pi < paras.length - 1 });
+      cur = null;
+    };
+    pieces.forEach((s, i) => {
+      if (cur && (!cur.end || (cur.t + ' ' + s.t).length > max)) flush(false);
+      cur = cur ? { t: cur.t + ' ' + s.t, start: cur.start, end: s.end } : { ...s };
+      if (i === pieces.length - 1) flush(true);
+    });
+  });
+  return chunks.filter(c => /[\p{L}\p{N}]/u.test(c.text));
+}
+function updateStats() {
+  const t = $('text').value, n = chunkText(t, +$('chunk').value).length;
+  const secs = Math.round(t.replace(/\s+/g, ' ').trim().length / 14);
+  $('textStats').textContent = t.trim() ? `${t.length} characters · ${n} ${n === 1 ? 'part' : 'parts'} · about ${fmt(secs)} of speech` : '';
+  setPref('text', t);
+  updateGo();
+}
+
+/* ---------- controls ---------- */
+$('text').value = pref('text', $('text').value);
+const sliders = [['exag', v => (+v).toFixed(2)], ['pause', v => (+v).toFixed(2) + ' s'], ['temp', v => +v ? (+v).toFixed(2) : 'Off'], ['chunk', v => v + ' chars']];
+for (const [id, f] of sliders) {
+  const el = $(id), key = id === 'temp' ? 'variation' : id;
+  el.value = pref(key, el.value);
+  const out = () => { $(id + 'Out').textContent = f(el.value); setPref(key, +el.value); if (id === 'chunk') updateStats(); };
+  el.addEventListener('input', out); out();
+}
+$('live').checked = pref('live', true);
+$('live').onchange = () => setPref('live', $('live').checked);
+$('text').addEventListener('input', updateStats);
+$('text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); } });
+$('consent').onchange = updateGo;
+
+function blocker() {
+  if (rec.active) return 'Finish recording first.';
+  if (!ref.raw) return 'Add a voice sample first.';
+  if (!$('consent').checked) return 'Tick the permission box under the voice sample.';
+  if (!$('text').value.trim()) return 'Type something to say.';
+  if (model.loading) return 'Waiting for the model to finish loading…';
+  return '';
+}
+function updateGo() {
+  const why = gen.running ? '' : blocker();
+  const b = $('genBtn');
+  b.disabled = !!why || gen.running;
+  b.textContent = model.ready ? 'Generate speech' : 'Load model & generate';
+  if ($('why').textContent !== why) $('why').textContent = why;
+}
+
+/* ---------- generation ---------- */
+const STOP = { stop: true };
+let tokPerChar = 2.0; const decK = { webgpu: 1, wasm: 1 };    // running estimate of speech tokens per character, for the progress bar
+async function ensureVoice(key, sel) {
+  if (encoded.has(key)) return;
+  const copy = sel.slice();
+  await track(call('encode', { key, pcm: copy.buffer }, [copy.buffer]));
+  encoded.add(key);
+}
+async function speak(key, sel, payload) {
+  try { return await track(call('speak', payload)); }
+  catch (e) {
+    if (e.message !== 'VOICE_MISSING') throw e;
+    encoded.delete(key);
+    await ensureVoice(key, sel);
+    return await track(call('speak', payload));
+  }
+}
+function setProg(t) { $('progText').textContent = t; }
+
+async function generate() {
+  if (gen.running || blocker()) return;
+  hideErr();
+  stopLive();
+  const liveCtx = $('live').checked ? audioCtx() : null;   // created in the click so Safari allows audio
+  if (!model.ready) {
+    const sb0 = $('stopBtn'), hadFocus = document.activeElement === $('genBtn');
+    gen.loadingForGen = true; sb0.hidden = false; sb0.disabled = false; sb0.textContent = 'Cancel';
+    if (hadFocus) sb0.focus();
+    let ok = false;
+    try { ok = await loadModel(); } finally {
+      gen.loadingForGen = false;
+      const f = document.activeElement === sb0;
+      sb0.hidden = true; sb0.textContent = 'Stop';
+      if (f) $('genBtn').focus();
+    }
+    if (!ok && model.warned) showErr(new Error('This device may not have enough memory for the 1.5 GB model. To try anyway, press “Download anyway” in the model card at the top.'), 'err');
+    if (!ok || !model.ready || blocker()) return;
+  }
+  const text = $('text').value, max = +$('chunk').value, chunks = chunkText(text, max);
+  if (!chunks.length) return showErr(new Error('There’s nothing speakable in that text.'));
+  const exaggeration = +$('exag').value, pause = +$('pause').value, temperature = +$('temp').value, live = $('live').checked;
+  const voiceName = ref.name || 'Unsaved sample', key = ref.key, sel = refSelection();
+  let stopResolve;
+  const stopP = new Promise(r => { stopResolve = r; });
+  Object.assign(gen, { running: true, stop: false, stopNow: () => stopResolve(STOP) });
+  const runDevice = model.device;
+  renderModel();
+  $('genBtn').hidden = true;
+  const sb = $('stopBtn'), ae = document.activeElement;
+  sb.hidden = false; sb.disabled = false; sb.textContent = 'Stop';
+  if (!ae || ae === document.body || ae === $('genBtn') || ae === sb) sb.focus();
+  const prog = $('prog'), bar = $('progBar');
+  prog.classList.add('on'); bar.style.width = '0%';
+  const ctx = live ? (liveCtx || audioCtx()) : null;
+  let playAt = ctx ? ctx.currentTime + 0.1 : 0;
+  const parts = [], doneText = [], t0 = performance.now();
+  let audioSecs = 0, stopped = false, failed = null, tEnd = t0, anim = 0;
+  const timer = setInterval(() => { $('progTime').textContent = fmt((performance.now() - t0) / 1000) + ' elapsed'; }, 500);
+  $('progTime').textContent = '0:00 elapsed';
+  try {
+    if (inflight) {
+      setProg('Finishing the previous run first…');
+      if (await Promise.race([inflight.then(() => 0, () => 0), stopP]) === STOP) stopped = true;
+    }
+    if (!stopped) {
+      setProg('Reading the voice sample…');
+      if (await Promise.race([ensureVoice(key, sel), stopP]) === STOP) stopped = true;
+    }
+    for (let i = 0; i < chunks.length && !stopped; i++) {
+      const c = chunks[i], label = `part ${i + 1} of ${chunks.length}`;
+      setProg(`Speaking ${label}` + (audioSecs ? ` · ${audioSecs.toFixed(1)} s of audio so far` : ''));
+      // Each part's share of the bar: ~55% writing speech tokens, the rest turning them into audio.
+      const base = i / chunks.length, span = 1 / chunks.length, TOK = 0.55;
+      let partBest = 0, tStart = 0, tDec = 0, decN = 0, decEst = 0, decBase = 0, attempt = 0;
+      const setPart = f => { partBest = Math.max(partBest, Math.min(0.98, f)); bar.style.width = ((base + span * partBest) * 100).toFixed(1) + '%'; };
+      const expect = Math.max(20, c.text.length * tokPerChar);
+      // Linear up to 80% of the expected tokens, then creeping, so a longer part never looks stuck.
+      onSteps = n => { const f = n / expect; setPart(TOK * (f < 0.8 ? f : 0.8 + 0.18 * (1 - Math.exp(-(f - 0.8) / 0.3)))); };
+      onStage = d => {
+        if (d.stage !== 'decode') return;
+        tDec = performance.now(); decN = d.n || 0;
+        // Decoding costs a fixed amount (the reference voice) plus a little per token; scaled by what we measure.
+        decBase = runDevice === 'webgpu' ? 3 + 0.05 * decN : 65 + 0.6 * decN;
+        decEst = Math.max(1.5, (decK[runDevice] ?? 1) * decBase);
+        setProg(`Turning ${label} into audio${attempt ? ' (second try)' : ''}…`);
+        clearInterval(anim);
+        anim = setInterval(() => setPart(TOK + (1 - TOK) * Math.min(0.95, 1 - Math.exp(-1.8 * (performance.now() - tDec) / 1000 / decEst))), 400);
+      };
+      const n = c.text.length + 3 * (c.text.match(/\d/g) || []).length;
+      const maxTokens = Math.min(1000, Math.round(n * 3) + 60);
+      let r = null, pcm = null, pcmOk = false;
+      for (attempt = 0; attempt < 2; attempt++) {
+        // A part that gets stuck or comes out far too short is generated once more with a fresh random draw.
+        if (attempt) { partBest = 0; setPart(0); }
+        tStart = performance.now(); tDec = 0; decBase = 0;
+        r = await Promise.race([speak(key, sel, { key, text: c.text, exaggeration, temperature: attempt ? Math.max(temperature, 0.8) : temperature, maxTokens, skipStalled: attempt === 0 }), stopP]);
+        clearInterval(anim);
+        if (r === STOP || r.interrupted || gen.stop) break;
+        const decSecs = tDec ? (performance.now() - tDec) / 1000 : 0;
+        if (decSecs > 0.3 && !r.stalled && decBase) decK[runDevice] = Math.min(20, Math.max(0.05, 0.5 * (decK[runDevice] ?? 1) + 0.5 * decSecs / decBase));
+        if (r.steps > 4 && !r.stalled) tokPerChar = tokPerChar * 0.6 + (r.steps / c.text.length) * 0.4;
+        const out = tidyChunk(new Float32Array(r.pcm));
+        const ok = !r.stalled && out.length >= 0.3 * (c.text.length / 15) * SR;
+        if (!pcm || (ok && !pcmOk) || (ok === pcmOk && out.length > pcm.length)) { pcm = out; pcmOk = ok; }
+        if (ok) break;
+        if (attempt === 0) setProg(`Retrying ${label}: it came out ${r.stalled ? 'stuck' : 'too short'}…`);
+      }
+      if (r === STOP || r.interrupted || gen.stop) { stopped = true; break; }
+      const gap = new Float32Array(i < chunks.length - 1 ? Math.round((pause + (c.paraEnd ? 0.35 : 0)) * SR) : 0);
+      parts.push(pcm, gap);
+      doneText.push(c.raw);
+      audioSecs += (pcm.length + gap.length) / SR;
+      tEnd = performance.now();
+      bar.style.width = ((i + 1) / chunks.length * 100).toFixed(1) + '%';
+      if (ctx) {
+        const s = ctx.createBufferSource(); s.buffer = toBuffer(pcm); s.connect(ctx.destination);
+        playAt = Math.max(playAt, ctx.currentTime + 0.05); s.start(playAt);
+        playAt += (pcm.length + gap.length) / SR; liveSources.push(s);
+      }
+    }
+  } catch (e) {
+    failed = e;
+  } finally {
+    clearInterval(anim);
+    onSteps = () => {}; onStage = () => {};
+    clearInterval(timer);
+  }
+  if (parts.length) {
+    if (stopped || failed) parts.pop();          // drop the trailing pause after the last kept part
+    const all = concat(parts);
+    const p = peakOf(all); if (p > 0.98) { const k = 0.98 / p; for (let i = 0; i < all.length; i++) all[i] *= k; }
+    addTake({ pcm: all, text: stopped || failed ? doneText.join(' ') : text, voice: voiceName, secs: (tEnd - t0) / 1000, note: failed ? ' (incomplete)' : stopped ? ' (stopped early)' : '' });
+  }
+  if (failed) {
+    const gpu = runDevice === 'webgpu', auto = deviceSel.value === 'auto';
+    if (gpu && auto) model.gpuFailed = short(failed.message);
+    resetWorker();
+    checkCache();
+    showErr(new Error(gpu && auto
+      ? 'Your graphics card failed while generating, so the model will run on the processor from now on (slower). Press Generate to continue' + ((m => !m.length ? '; no new download is needed.' : m.length === 1 && m[0] === 'language_model_q4' ? '; this needs a one-time extra download of about 350 MB.' : '; the model has to be downloaded again (about 1.5 GB).')(missingParts(await cacheEntries(), 'q4')))
+      : 'Generation failed. The model was restarted; press Generate to load it again (no new download).' + (gpu ? ' If your graphics card ran out of memory, choose “CPU (slower)” first.' : '')),
+      'err', String(failed.message) + '\n' + UA);
+  }
+  gen.running = false; gen.stopNow = null;
+  prog.classList.remove('on');
+  const focusGen = document.activeElement === sb || document.activeElement === document.body;
+  $('genBtn').hidden = false;
+  if (ctx && liveSources.length && playAt > ctx.currentTime + 0.1 && !stopped) {
+    sb.hidden = false; sb.disabled = false; sb.textContent = 'Stop playback';
+    liveTimer = setTimeout(() => { sb.hidden = true; sb.textContent = 'Stop'; liveSources = []; }, (playAt - ctx.currentTime) * 1000);
+  } else { sb.hidden = true; sb.textContent = 'Stop'; }
+  renderModel();
+  if (focusGen) $('genBtn').focus();
+}
+$('genBtn').onclick = generate;
+$('stopBtn').onclick = () => {
+  if (gen.loadingForGen && model.loading) { model.cancelled = true; resetWorker(new Error('Loading cancelled')); cancelWait?.(); return; }
+  stopLive();
+  if (!gen.running) return;
+  gen.stop = true;
+  $('stopBtn').disabled = true;
+  setProg('Stopping…');
+  if (worker) worker.postMessage({ type: 'stop' });
+  gen.stopNow?.();
+};
+
+/* ---------- takes ---------- */
+function miniWave(cv, x) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 300, h = cv.clientHeight || 36;
+  cv.width = w * dpr; cv.height = h * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr);
+  const bars = Math.floor(w / 3), per = Math.floor(x.length / bars) || 1, pk = peakOf(x) || 1;
+  c.fillStyle = '#8a8d97';
+  for (let b = 0; b < bars; b++) { let m = 0; for (let i = b * per; i < (b + 1) * per && i < x.length; i++) { const a = Math.abs(x[i]); if (a > m) m = a; } const bh = Math.max(1, m / pk * h * 0.46); c.fillRect(b * 3, h / 2 - bh, 2, bh * 2); }
+}
+function addTake(t) {
+  $('noTakes')?.remove();
+  const no = ++takeNo, dur = t.pcm.length / SR;
+  const url = URL.createObjectURL(encodeWav(t.pcm));
+  const slug = t.text.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 32) || 'speech';
+  const el = document.createElement('article');
+  el.className = 'take new';
+  el.innerHTML = `
+    <div class="th"><b></b><span></span></div>
+    <q></q>
+    <canvas class="wave-mini" aria-hidden="true"></canvas>
+    <audio controls preload="auto"></audio>
+    <div class="row">
+      <a class="btn outline sm">Download WAV</a>
+      <button class="btn outline sm" type="button" data-act="reuse">Use this text</button>
+      <button class="btn outline sm" type="button" data-act="del">Delete</button>
+    </div>`;
+  el.querySelector('.th b').textContent = 'Take ' + no + t.note;
+  el.querySelector('.th span').textContent = `${t.voice} · ${dur.toFixed(1)} s · made in ${t.secs.toFixed(1)} s`;
+  el.querySelector('q').textContent = t.text.trim();
+  const audio = el.querySelector('audio');
+  audio.src = url;
+  audio.addEventListener('play', () => { stopLive(); stopRefPlay(); });
+  const a = el.querySelector('a'); a.href = url; a.download = `voice-${no}-${slug}.wav`;
+  el.querySelector('[data-act=reuse]').onclick = () => { $('text').value = t.text; updateStats(); $('text').focus(); };
+  el.querySelector('[data-act=del]').onclick = () => { URL.revokeObjectURL(url); el.remove(); if (!$('takeList').children.length) $('takeList').innerHTML = '<div class="empty-takes" id="noTakes">Generated clips appear here, newest first.</div>'; };
+  $('takeList').querySelectorAll('.take.new').forEach(n => n.classList.remove('new'));
+  $('takeList').prepend(el);
+  requestAnimationFrame(() => miniWave(el.querySelector('canvas'), t.pcm));
+}
+
+/* ---------- boot ---------- */
+(async () => {
+  updateStats();
+  syncRefUI();
+  const ok = typeof WebAssembly === 'object' && typeof Worker === 'function';
+  if (!ok) { renderModel('This browser can’t run the model', 'Try a recent version of Chrome, Edge, Firefox or Safari.'); $('loadBtn').disabled = true; return; }
+  const notes = [];
+  if (framed) notes.push('This page seems to be open inside a preview or embedded frame. Those usually block the 1.5 GB model download. If loading fails, save the file and open it directly in Chrome or Edge.');
+  if (!isSecureContext) notes.push('Opened over plain http://, so the browser turns off the microphone, GPU and saving. Open it as a local file, from http://localhost or from https:// instead.');
+  if (notes.length) { $('notice').textContent = notes.join(' '); $('notice').hidden = false; }
+  renderModel('Model not loaded', defaultNote());
+  try { const a = await navigator.gpu?.requestAdapter(); gpuOk = !!a; gpuF16 = !!a?.features?.has('shader-f16'); } catch {}
+  $('envInfo').textContent = gpuOk ? 'WebGPU available' : 'No usable GPU here: CPU mode';
+  if (!gpuOk) {
+    const o = deviceSel.querySelector('option[value=webgpu]');
+    o.disabled = true; o.textContent = 'GPU (not available in this browser)';
+    if (deviceSel.value === 'webgpu') deviceSel.value = 'auto';
+  }
+  await Promise.all([checkCache(), loadVoices()]);
+})();
+window.__vcOk = true;
+}
+</script>
+</body>
+</html>
